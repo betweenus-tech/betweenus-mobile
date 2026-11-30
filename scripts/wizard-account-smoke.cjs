@@ -267,6 +267,9 @@ const money = (value) =>
   assert.match(nonces.event[0], /^[0-9a-f-]{36}$/);
   const eventId = events[0].id;
   await page.getByText("Owed to you · AED 585.00", { exact: true }).waitFor();
+  await expect(
+    page.getByText("You owe · AED 0.00", { exact: true }),
+  ).toBeVisible();
   await b("Record payment for Player 1").click();
   await field("Payment amount · AED").fill("46");
   await b("Save payment").click();
@@ -276,11 +279,16 @@ const money = (value) =>
     .waitFor();
   await field("Payment amount · AED").fill("20");
   await b("Save payment").click();
-  await page
-    .getByRole("alert")
-    .filter({ hasText: /Simulated payment response loss/ })
-    .waitFor();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: /Simulated payment response loss/ }),
+  ).toHaveCount(1);
   await b("Cancel payment").click();
+  await expect(
+    page.getByText("Payment save unconfirmed", { exact: true }),
+  ).toBeVisible();
+  await expect(b("Retry payment")).toBeVisible();
   await b("Reload event").click();
   await page.getByText("Owed to you · AED 565.00", { exact: true }).waitFor();
   await page.getByText("Payment save unconfirmed", { exact: true }).waitFor();
@@ -356,6 +364,7 @@ const money = (value) =>
   await b("Archive vault").click();
   await expect.poll(() => Boolean(heldVaultRefresh)).toBe(true);
   await b("Back to vaults").click();
+  await b("Archived vaults").click();
   await expect(b(`Open ${title}`)).toBeEnabled();
   const refreshFinished = page.waitForEvent(
     "requestfinished",
@@ -377,6 +386,7 @@ const money = (value) =>
   await expect(page.getByLabel("Private vault receivable")).toHaveText(
     "Owed to you · —",
   );
+  await b("Private balances by currency").click();
   await expect(
     page.getByText(`Owed to you · ${money(privateBalance.receivableMinor)}`, {
       exact: true,

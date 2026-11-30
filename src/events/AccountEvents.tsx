@@ -801,7 +801,7 @@ export default function AccountEvents(props: AccountEventsProps) {
           Loading expenses…
         </Text>
       )}
-      {!!error && (
+      {!!error && (!paying || error !== paymentError) && (
         <Text accessibilityRole="alert" style={s.error}>
           {error}
         </Text>
