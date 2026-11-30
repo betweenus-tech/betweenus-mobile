@@ -47,12 +47,14 @@ type IconName = keyof typeof Ionicons.glyphMap;
 
 export function ContextAction({
   title,
+  accessibilityLabel,
   onPress,
   icon,
   disabled = false,
   danger = false,
 }: {
   title: string;
+  accessibilityLabel?: string;
   onPress: () => void;
   icon?: IconName;
   disabled?: boolean;
@@ -63,6 +65,7 @@ export function ContextAction({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
       onPress={onPress}
       disabled={disabled}
@@ -229,6 +232,7 @@ export function Sheet({
   title,
   onClose,
   children,
+  footer,
   scrollKey,
   onRequestClose,
 }: {
@@ -236,6 +240,7 @@ export function Sheet({
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  footer?: React.ReactNode;
   scrollKey?: string | number;
   onRequestClose?: () => void;
 }) {
@@ -274,6 +279,7 @@ export function Sheet({
             </View>
             {children}
           </ScrollView>
+          {footer && <View style={s.sheetFooter}>{footer}</View>}
         </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
@@ -297,6 +303,17 @@ function createUiStyles(c: ThemeColors) {
       padding: 24,
       paddingBottom: 60,
       gap: 18,
+    },
+    sheetFooter: {
+      width: "100%",
+      maxWidth: 650,
+      alignSelf: "center",
+      backgroundColor: c.paper,
+      borderTopWidth: 1,
+      borderTopColor: c.line,
+      paddingHorizontal: 24,
+      paddingVertical: 10,
+      gap: 8,
     },
     row: {
       flexDirection: "row",
