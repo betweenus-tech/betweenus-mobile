@@ -198,6 +198,7 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await b("Add a person").click();
   await field("Person name").fill("You");
   await b("Save person").click();
+  await b("Saved People").click();
   await page.getByRole("checkbox", { name: /^You, .*Saved person/ }).waitFor();
   await expect(
     page.getByRole("checkbox", { name: /^You, .*Saved person/ }),
@@ -235,7 +236,9 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await tab("Settings");
   await b("Main currency, USD US Dollar").click();
   await field("Search currencies").fill("AED");
-  await b("AED · UAE Dirham").click();
+  await page
+    .getByRole("radio", { name: "AED · UAE Dirham", exact: true })
+    .click();
   await tab("Home");
   await page
     .getByLabel("Offline receivable", { exact: true })

@@ -72,7 +72,7 @@ function controls(page) {
         .click();
       await field("Search currencies").fill(code);
       await page
-        .getByRole("button", { name: new RegExp(`^${code} · `) })
+        .getByRole("radio", { name: new RegExp(`^${code} · `) })
         .click();
     },
     async screenshot(name, width, scheme) {
@@ -133,7 +133,8 @@ async function offline(browser) {
   await expect(page.getByText("AED 367.25", { exact: true })).toBeVisible();
   await tab("Settings");
   await expect(button("Main currency, USD US Dollar")).toBeVisible();
-  await button("Use USD/AED suggestion").click();
+  await button("Reference rate suggestions").click();
+  await button("Use USD/AED reference rate").click();
   await expect(field("1 USD = how many AED?")).toHaveValue("3.6725");
   await field("1 USD = how many AED?").fill("0");
   await button("Save rate").click();
@@ -142,7 +143,19 @@ async function offline(browser) {
   ).toBeVisible();
   await field("1 USD = how many AED?").fill("3.6725");
   await button("Save rate").click();
-  await expect(page.getByText("Suggested · As of 2026-11-28")).toBeVisible();
+  await button("Exchange rates").click();
+  await expect(
+    button("Edit USD/AED rate").getByText(/As of 2026-11-28/),
+  ).toBeVisible();
+  assert.equal(
+    (
+      await page.evaluate(
+        (key) => JSON.parse(localStorage.getItem(key)),
+        ledgerKey,
+      )
+    ).currencySettings.rates[0].source,
+    "suggested",
+  );
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await screenshot("offline-settings", 320, "dark");
   await tab("Home");
@@ -161,6 +174,7 @@ async function offline(browser) {
 
   await tab("Settings");
   await select("Main currency", "RUB");
+  await button("Exchange rates").click();
   await button("Add exchange rate").click();
   await field("1 USD = how many RUB?").fill("100");
   await button("Save rate").click();
@@ -398,11 +412,15 @@ async function account(browser) {
 
   await tab("Vaults");
   await button("Open Trip").click();
-  await expect(page.getByText("Vault currency · JPY")).toBeVisible();
+  await button("Vault settings").click();
   await button("Change vault currency").click();
   await select("Vault currency", "BHD");
   await button("Save currency").click();
-  await expect(page.getByText("Vault currency · BHD")).toBeVisible();
+  await expect(
+    page.getByText(
+      /(?:Temporary · BHD|Vault currency · BHD|Active · BHD|BHD · Active)/,
+    ),
+  ).toBeVisible();
   assert.equal(vault.currency, "BHD");
 
   readFailure = 503;

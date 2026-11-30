@@ -78,7 +78,8 @@ const event = {
       ],
     },
   );
-  const b = (name) => page.getByRole("button", { name, exact: true });
+  const b = (name) =>
+    page.getByRole("button", { name, exact: typeof name === "string" });
   const tab = async (name) => {
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     await page.getByRole("tab", { name, exact: true }).click();
@@ -328,6 +329,7 @@ const event = {
   await account
     .getByLabel("Vault title", { exact: true })
     .fill("Account football");
+  await ab("Choose vault members").click();
   await account.getByRole("checkbox").nth(0).click();
   await account.getByRole("checkbox").nth(1).click();
   await account.evaluate(async (data) => {
@@ -347,6 +349,7 @@ const event = {
   await expect(ab("Open Account football")).toBeVisible();
   await releaseRead();
   await ab("Open Account football").click();
+  await ab("Vault members").click();
   await ab("Manage members").click();
   await account.getByRole("checkbox").nth(0).click();
   await account.getByRole("checkbox").nth(2).click();
@@ -367,9 +370,13 @@ const event = {
   await account.getByRole("checkbox").nth(0).click();
   await ab("Save members").click();
   await account.getByRole("dialog").waitFor({ state: "hidden" });
-  await expect(account.getByText("Members · 3", { exact: true })).toBeVisible();
+  await expect(
+    ab("Vault members").getByText("3 saved", { exact: true }),
+  ).toBeVisible();
   await releaseRead();
-  await expect(account.getByText("Members · 3", { exact: true })).toBeVisible();
+  await expect(
+    ab("Vault members").getByText("3 saved", { exact: true }),
+  ).toBeVisible();
   await ab("Manage members").click();
   await expect(account.getByRole("checkbox").nth(0)).toBeChecked();
   await ab("Close details").click();
@@ -410,7 +417,7 @@ const event = {
     account.getByRole("heading", { name: "Home", exact: true }),
   ).toBeVisible();
   await at("Vaults");
-  const emptyVaults = account.getByText(/No vaults yet/);
+  const emptyVaults = account.getByText(/No active vaults/);
   await expect(emptyVaults).toBeVisible();
   await releaseRead();
   await expect(emptyVaults).toBeVisible();
