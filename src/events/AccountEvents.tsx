@@ -743,19 +743,32 @@ export default function AccountEvents(props: AccountEventsProps) {
           )}
           {!!events.length && (
             <View style={s.list}>
-              {events.map((item, index) => (
-                <React.Fragment key={item.id}>
-                  {index > 0 && <View style={s.line} />}
-                  <NavigationRow
-                    title={item.title}
-                    subtitle={`${item.date} · ${item.participants.length} people`}
-                    trailing={money(item.totalMinor, item.currency)}
-                    accessibilityLabel={`Open event ${item.title}, ${item.date}, ${money(item.totalMinor, item.currency)}`}
-                    disabled={busy}
-                    onPress={() => latest.current.onSelectEvent(item.id)}
-                  />
-                </React.Fragment>
-              ))}
+              {events.map((item, index) => {
+                const { receivableMinor, payableMinor } = item.balance;
+                const outstanding = [
+                  receivableMinor
+                    ? `Owed to you ${money(receivableMinor, item.currency)}`
+                    : null,
+                  payableMinor
+                    ? `You owe ${money(payableMinor, item.currency)}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                return (
+                  <React.Fragment key={item.id}>
+                    {index > 0 && <View style={s.line} />}
+                    <NavigationRow
+                      title={item.title}
+                      subtitle={`${item.date} · ${outstanding || "Settled"}`}
+                      trailing={money(item.totalMinor, item.currency)}
+                      accessibilityLabel={`Open event ${item.title}, ${item.date}, total ${money(item.totalMinor, item.currency)}, ${outstanding || "Settled"}`}
+                      disabled={busy}
+                      onPress={() => latest.current.onSelectEvent(item.id)}
+                    />
+                  </React.Fragment>
+                );
+              })}
             </View>
           )}
           <Disclosure

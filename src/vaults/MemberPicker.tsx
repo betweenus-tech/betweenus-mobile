@@ -21,6 +21,11 @@ export default function MemberPicker({
   const selected = new Set(selectedIds);
   const [query, setQuery] = useState("");
   const search = query.trim().toLocaleLowerCase();
+  const names = new Map<string, number>();
+  for (const { name } of people) {
+    const key = name.trim().toLocaleLowerCase();
+    names.set(key, (names.get(key) ?? 0) + 1);
+  }
   const rows = people
     .map((person, index) => ({ person, ordinal: index + 1 }))
     .filter(({ person }) =>
@@ -56,8 +61,16 @@ export default function MemberPicker({
           {rows.map(({ person, ordinal }, index) => {
             const checked = selected.has(person.id);
             const blocked = disabled || (!checked && selected.size >= 100);
-            const description =
-              person.email || person.phone || `Saved person ${ordinal}`;
+            const contact = person.email || person.phone;
+            const nameKey = person.name.trim().toLocaleLowerCase();
+            const description = [
+              contact,
+              !contact || nameKey === "you" || (names.get(nameKey) ?? 0) > 1
+                ? `Saved person ${ordinal}`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ");
             return (
               <React.Fragment key={person.id}>
                 {index > 0 && <View style={s.line} />}
