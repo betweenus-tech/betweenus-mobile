@@ -1,10 +1,19 @@
 import { CurrencyField } from "../currency/CurrencySettings";
-import { LEGACY_CURRENCY, type Currency } from "../currency/model";
+import { LEGACY_CURRENCY, money, type Currency } from "../currency/model";
 import React, { useEffect, useRef, useState } from "react";
 import { BackHandler, Text, View } from "react-native";
 import AccountEvents from "../events/AccountEvents";
 import { request, type Balance } from "../api";
-import { Button, Choice, Field, Sheet, useUi } from "../offline/ui";
+import {
+  Button,
+  Choice,
+  ContextAction,
+  Disclosure,
+  Field,
+  NavigationRow,
+  Sheet,
+  useUi,
+} from "../offline/ui";
 import PersonEditor from "../people/PersonEditor";
 import {
   personRequest,
@@ -438,6 +447,21 @@ export default function AccountVaults({
       }
     }
   }
+  function vaultRow(vault: Vault, index: number) {
+    return (
+      <React.Fragment key={vault.id}>
+        {index > 0 && <View style={s.line} />}
+        <NavigationRow
+          title={vault.title}
+          subtitle={`${vault.kind === "permanent" ? "Permanent" : "Temporary"} · ${vault.currency ?? LEGACY_CURRENCY} · ${vault.memberIds.length} members`}
+          accessibilityLabel={`Open ${vault.title}`}
+          disabled={loading}
+          onPress={() => void openDetail(vault.id)}
+        />
+      </React.Fragment>
+    );
+  }
+
   const picker = (
     <MemberPicker
       people={allPeople}
@@ -456,68 +480,43 @@ export default function AccountVaults({
         <>
           {!selectedEventId && (
             <>
-              <Button
+              <ContextAction
                 title="Back to vaults"
-                secondary
+                icon="chevron-back"
                 disabled={busy}
                 onPress={backToList}
               />
-              <Text style={s.eyebrow}>
-                {detail.vault.kind.toUpperCase()} VAULT
-              </Text>
-              <Text style={s.title}>{detail.vault.title}</Text>
-              <Text style={s.label}>
-                Vault currency · {detail.vault.currency ?? LEGACY_CURRENCY}
-              </Text>
-              {detail.vault.eventCount === 0 && !detail.vault.archived && (
-                <Button
-                  title="Change vault currency"
-                  secondary
-                  disabled={busy}
-                  onPress={() => {
-                    setCurrency(detail.vault.currency ?? LEGACY_CURRENCY);
-                    setDraftError("");
-                    setEditingCurrency(true);
-                  }}
-                />
-              )}
-              <Text style={s.body}>
-                Your private roster. Adding people grants no account access and
-                sends no invitation.
-              </Text>
-              <View style={s.card}>
-                <Text style={s.section}>Members · {detail.members.length}</Text>
-                <Text style={s.small}>You are included separately.</Text>
-                {!detail.members.length && (
-                  <Text style={s.body}>No saved members yet.</Text>
-                )}
-                {detail.members.slice(0, 3).map((person, index) => (
-                  <View key={person.id} style={{ gap: 4 }}>
-                    <Text style={s.cardTitle}>{person.name}</Text>
-                    <Text style={s.small}>
-                      {person.email ||
-                        person.phone ||
-                        `Saved person ${index + 1}`}
-                    </Text>
-                  </View>
-                ))}
-                {detail.members.length > 3 && (
-                  <Text style={s.small}>
-                    {detail.members.length - 3} more members · Manage members to
-                    view everyone.
-                  </Text>
-                )}
-                <Button
-                  title="Manage members"
-                  secondary
-                  disabled={busy || detail.vault.archived}
-                  onPress={() => {
-                    setSelectedIds([...detail.vault.memberIds]);
-                    setDraftError("");
-                    setManaging(true);
-                  }}
-                />
+              <View style={{ gap: 4 }}>
+                <Text accessibilityRole="header" style={s.title}>
+                  {detail.vault.title}
+                </Text>
+                <Text style={s.small}>
+                  {detail.vault.kind === "permanent"
+                    ? "Permanent"
+                    : "Temporary"}{" "}
+                  vault · {detail.vault.currency ?? LEGACY_CURRENCY}
+                  {detail.vault.archived ? " · Archived" : ""}
+                </Text>
               </View>
+              {!!detail.vault.balances?.length && (
+                <View style={s.card}>
+                  <Text accessibilityRole="header" style={s.cardTitle}>
+                    Outstanding balances
+                  </Text>
+                  {detail.vault.balances.map((balance) => (
+                    <View key={balance.currency} style={s.row}>
+                      <Text style={s.label}>
+                        Owed to you ·{" "}
+                        {money(balance.receivableMinor, balance.currency)}
+                      </Text>
+                      <Text style={s.label}>
+                        You owe ·{" "}
+                        {money(balance.payableMinor, balance.currency)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
             </>
           )}
           <AccountEvents
@@ -531,6 +530,24 @@ export default function AccountVaults({
               if (selectedVaultId.current === detail.vault.id)
                 setSelectedEventId(id);
             }}
+            vaultCurrencyActions={
+              <>
+                <Text style={s.small}>
+                  Vault currency · {detail.vault.currency ?? LEGACY_CURRENCY}
+                </Text>
+                {detail.vault.eventCount === 0 && !detail.vault.archived && (
+                  <ContextAction
+                    title="Change vault currency"
+                    disabled={busy}
+                    onPress={() => {
+                      setCurrency(detail.vault.currency ?? LEGACY_CURRENCY);
+                      setDraftError("");
+                      setEditingCurrency(true);
+                    }}
+                  />
+                )}
+              </>
+            }
             onChanged={() => {
               if (selectedVaultId.current !== detail.vault.id) return;
               invalidateReads();
@@ -540,65 +557,105 @@ export default function AccountVaults({
           />
           {!selectedEventId && (
             <>
-              <Text style={s.section}>Membership history</Text>
-              {detail.history.map((entry) => (
-                <View key={entry.id} style={s.history}>
-                  <Text style={s.label}>
-                    {entry.action === "created"
-                      ? "Vault created"
-                      : entry.action === "member_added"
-                        ? "Member added"
-                        : entry.action === "member_removed"
-                          ? "Member removed"
-                          : entry.action === "currency_changed"
-                            ? "Vault currency changed"
-                            : entry.action === "archived"
-                              ? "Vault archived"
-                              : "Vault reactivated"}
-                  </Text>
-                  <Text style={s.small}>
-                    {new Date(entry.createdAt).toLocaleString()}
-                  </Text>
-                </View>
-              ))}
+              <Disclosure
+                key={`${detail.vault.id}-members`}
+                title="Vault members"
+                summary={`${detail.members.length} saved`}
+              >
+                <Text style={s.small}>
+                  Members are suggested for future expenses. Adding someone does
+                  not grant access or send an invitation.
+                </Text>
+                {!detail.members.length && (
+                  <Text style={s.small}>No saved members yet.</Text>
+                )}
+                {detail.members.map((person, index) => (
+                  <View key={person.id} style={s.history}>
+                    <Text style={s.label}>{person.name}</Text>
+                    <Text style={s.small}>
+                      {person.email ||
+                        person.phone ||
+                        `Saved person ${index + 1}`}
+                    </Text>
+                  </View>
+                ))}
+                {!detail.vault.archived && (
+                  <ContextAction
+                    title="Manage members"
+                    disabled={busy}
+                    onPress={() => {
+                      setSelectedIds([...detail.vault.memberIds]);
+                      setDraftError("");
+                      setManaging(true);
+                    }}
+                  />
+                )}
+              </Disclosure>
+              <Disclosure
+                key={`${detail.vault.id}-history`}
+                title="Membership history"
+                summary={`${detail.history.length} entries`}
+              >
+                {detail.history.map((entry) => (
+                  <View key={entry.id} style={s.history}>
+                    <Text style={s.label}>
+                      {entry.action === "created"
+                        ? "Vault created"
+                        : entry.action === "member_added"
+                          ? "Member added"
+                          : entry.action === "member_removed"
+                            ? "Member removed"
+                            : entry.action === "currency_changed"
+                              ? "Vault currency changed"
+                              : entry.action === "archived"
+                                ? "Vault archived"
+                                : "Vault reactivated"}
+                    </Text>
+                    <Text style={s.small}>
+                      {new Date(entry.createdAt).toLocaleString()}
+                    </Text>
+                  </View>
+                ))}
+              </Disclosure>
             </>
           )}
         </>
       ) : (
         <>
-          <Text style={s.eyebrow}>PRIVATE ACCOUNT VAULTS</Text>
-          <Text style={s.title}>Your vaults</Text>
-          <Text style={s.body}>
-            Bring a group together for shared plans. Account vaults stay
-            separate from device-only vaults.
-          </Text>
-          <Button
-            title="Create vault"
-            disabled={loading}
-            onPress={beginCreate}
-          />
-          {!loading && !vaults.length && !error && (
+          <View style={s.rowBetween}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text accessibilityRole="header" style={s.title}>
+                Your vaults
+              </Text>
+              <Text style={s.small}>Private to this account</Text>
+            </View>
+            <ContextAction
+              title="Create vault"
+              icon="add"
+              disabled={loading}
+              onPress={beginCreate}
+            />
+          </View>
+          {!loading && !vaults.some((vault) => !vault.archived) && !error && (
             <Text style={s.body}>
-              No vaults yet. Start with a title and choose members now or later.
+              No active vaults. Create one and choose members now or later.
             </Text>
           )}
-          {vaults.map((vault) => (
-            <View key={vault.id} style={s.card}>
-              <Text style={s.cardTitle}>{vault.title}</Text>
-              <Text style={s.small}>
-                {vault.kind === "permanent" ? "Permanent" : "Temporary"} ·{" "}
-                {vault.currency ?? LEGACY_CURRENCY} · {vault.memberIds.length}{" "}
-                members
-                {vault.archived ? " · Archived" : ""}
-              </Text>
-              <Button
-                title={`Open ${vault.title}`}
-                secondary
-                disabled={loading}
-                onPress={() => void openDetail(vault.id)}
-              />
+          {!!vaults.some((vault) => !vault.archived) && (
+            <View style={s.list}>
+              {vaults.filter((vault) => !vault.archived).map(vaultRow)}
             </View>
-          ))}
+          )}
+          {!!vaults.some((vault) => vault.archived) && (
+            <Disclosure
+              title="Archived vaults"
+              summary={`${vaults.filter((vault) => vault.archived).length} saved`}
+            >
+              <View style={s.list}>
+                {vaults.filter((vault) => vault.archived).map(vaultRow)}
+              </View>
+            </Disclosure>
+          )}
         </>
       )}
       {loading && (
@@ -611,12 +668,16 @@ export default function AccountVaults({
           {error}
         </Text>
       )}
-      <Button
-        title={detail ? "Reload vault" : "Refresh vaults"}
-        secondary
-        disabled={loading || busy}
-        onPress={() => void (detail ? openDetail(detail.vault.id) : loadList())}
-      />
+      {!selectedEventId && (
+        <ContextAction
+          title={detail ? "Reload vault" : "Refresh vaults"}
+          icon="refresh"
+          disabled={loading || busy}
+          onPress={() =>
+            void (detail ? openDetail(detail.vault.id) : loadList())
+          }
+        />
+      )}
       <Sheet
         visible={creating && !personEditor}
         title="Create vault"
@@ -654,7 +715,12 @@ export default function AccountVaults({
             }}
           />
         </View>
-        {picker}
+        <Disclosure
+          title="Choose vault members"
+          summary={`${selectedIds.length} selected · optional`}
+        >
+          {picker}
+        </Disclosure>
         {!!draftError && (
           <Text accessibilityRole="alert" style={s.error}>
             {draftError}

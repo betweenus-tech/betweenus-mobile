@@ -213,7 +213,8 @@ const money = (value) =>
     }
     return fulfill(result, response.status);
   });
-  const b = (name) => page.getByRole("button", { name, exact: true }),
+  const b = (name) =>
+      page.getByRole("button", { name, exact: typeof name === "string" }),
     field = (name) => page.getByLabel(name, { exact: true }),
     tab = async (name) => {
       await page.getByRole("dialog").waitFor({ state: "hidden" });
@@ -250,13 +251,13 @@ const money = (value) =>
     .getByRole("dialog")
     .getByText(/Simulated event response loss/)
     .waitFor();
-  await b("Cancel").click();
+  await b("Close details").click();
   await b("Refresh expenses").click();
-  await b("Open event Pitch booking").waitFor();
+  await b(/^Open event Pitch booking,/).waitFor();
   await expect(b("Add event expense")).toBeDisabled();
   await page.getByText("Expense save unconfirmed", { exact: true }).waitFor();
   await b("Retry event save").click();
-  await b("Back to events").waitFor();
+  await b("Back to vault").waitFor();
   let events = (await api(`/v1/vaults/${vault.id}/events`)).events;
   assert.equal(events.length, 1);
   assert.equal(events[0].balance.receivableMinor, 58500);
@@ -265,30 +266,37 @@ const money = (value) =>
   assert.equal(nonces.event[0], nonces.event[1]);
   assert.match(nonces.event[0], /^[0-9a-f-]{36}$/);
   const eventId = events[0].id;
-  await page.getByText(/Receivable AED 585.00 · Payable AED 0.00/).waitFor();
+  await page.getByText("Owed to you · AED 585.00", { exact: true }).waitFor();
+  await expect(
+    page.getByText("You owe · AED 0.00", { exact: true }),
+  ).toBeVisible();
   await b("Record payment for Player 1").click();
   await field("Payment amount · AED").fill("46");
   await b("Save payment").click();
   await page
-    .getByRole("dialog")
-    .getByText(/positive amount no greater|remaining|cannot exceed/i)
-    .last()
+    .getByRole("alert")
+    .filter({ hasText: /positive amount no greater/i })
     .waitFor();
   await field("Payment amount · AED").fill("20");
   await b("Save payment").click();
-  await page
-    .getByRole("dialog")
-    .getByText(/Simulated payment response loss/)
-    .waitFor();
-  await b("Close details").click();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: /Simulated payment response loss/ }),
+  ).toHaveCount(1);
+  await b("Cancel payment").click();
+  await expect(
+    page.getByText("Payment save unconfirmed", { exact: true }),
+  ).toBeVisible();
+  await expect(b("Retry payment")).toBeVisible();
   await b("Reload event").click();
-  await page.getByText(/Receivable AED 565.00 · Payable AED 0.00/).waitFor();
+  await page.getByText("Owed to you · AED 565.00", { exact: true }).waitFor();
   await page.getByText("Payment save unconfirmed", { exact: true }).waitFor();
   await expect(b("Record payment for Player 1")).toBeDisabled();
   await tab("Home");
   await tab("Vaults");
   await b(`Open ${title}`).click();
-  await b("Open event Pitch booking").click();
+  await b(/^Open event Pitch booking,/).click();
   await b("Retry payment").click();
   await expect(b("Record payment for Player 1")).toBeEnabled();
   events = (await api(`/v1/vaults/${vault.id}/events`)).events;
@@ -302,12 +310,12 @@ const money = (value) =>
   await field("Payment amount · AED").fill("20");
   await b("Save payment").click();
   await page
-    .getByRole("dialog")
-    .getByText(/Simulated failure before payment commit/)
+    .getByRole("alert")
+    .filter({ hasText: /Simulated failure before payment commit/ })
     .waitFor();
   assert.equal((await api(`/v1/events/${eventId}`)).event.payments.length, 1);
   await b("Retry payment").click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await expect(field("Payment amount · AED")).toHaveCount(0);
   assert.notEqual(nonces.payment[1], nonces.payment[2]);
   assert.equal(nonces.payment[2], nonces.payment[3]);
   events = (await api(`/v1/vaults/${vault.id}/events`)).events;
@@ -318,11 +326,12 @@ const money = (value) =>
   await b("Use full remaining").click();
   await expect(field("Payment amount · AED")).toHaveValue("5.00");
   await b("Save payment").click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await expect(field("Payment amount · AED")).toHaveCount(0);
   assert.notEqual(nonces.payment[3], nonces.payment[4]);
   let current = (await api(`/v1/events/${eventId}`)).event;
   assert.equal(current.balance.receivableMinor, 54000);
   const paymentId = current.payments[2].id;
+  await b("Payment history").click();
   await b(`Undo payment ${paymentId}`).click();
   await page.getByText(/Simulated undo response loss/).waitFor();
   await b(`Undo payment ${paymentId}`).click();
@@ -331,7 +340,7 @@ const money = (value) =>
   assert.equal(current.payments.length, 4);
   assert.equal(current.balance.receivableMinor, 54500);
   assert.equal(nonces.undo[0], nonces.undo[1]);
-  await b("Back to events").scrollIntoViewIfNeeded();
+  await b("Back to vault").scrollIntoViewIfNeeded();
   for (const width of [320, 430]) {
     await page.setViewportSize({ width, height: 932 });
     assert.ok(
@@ -347,13 +356,15 @@ const money = (value) =>
   await page.reload();
   await tab("Vaults");
   await b(`Open ${title}`).click();
-  await b("Open event Pitch booking").click();
-  await page.getByText(/Receivable AED 545.00 · Payable AED 0.00/).waitFor();
-  await b("Back to events").click();
+  await b(/^Open event Pitch booking,/).click();
+  await page.getByText("Owed to you · AED 545.00", { exact: true }).waitFor();
+  await b("Back to vault").click();
   holdVaultRefresh = true;
+  await b("Vault settings").click();
   await b("Archive vault").click();
   await expect.poll(() => Boolean(heldVaultRefresh)).toBe(true);
   await b("Back to vaults").click();
+  await b("Archived vaults").click();
   await expect(b(`Open ${title}`)).toBeEnabled();
   const refreshFinished = page.waitForEvent(
     "requestfinished",
@@ -375,6 +386,7 @@ const money = (value) =>
   await expect(page.getByLabel("Private vault receivable")).toHaveText(
     "Owed to you · —",
   );
+  await b("Private balances by currency").click();
   await expect(
     page.getByText(`Owed to you · ${money(privateBalance.receivableMinor)}`, {
       exact: true,
@@ -383,7 +395,9 @@ const money = (value) =>
   await tab("Settings");
   await b("Main currency, USD US Dollar").click();
   await field("Search currencies").fill("AED");
-  await b("AED · UAE Dirham").click();
+  await page
+    .getByRole("radio", { name: "AED · UAE Dirham", exact: true })
+    .click();
   await expect(b("Main currency, AED UAE Dirham")).toBeEnabled();
   await tab("Home");
   await page
@@ -393,9 +407,11 @@ const money = (value) =>
   assert.ok(confirmed.receivableMinor >= 5000);
   assert.ok(privateBalance.receivableMinor >= 54500);
   await tab("Vaults");
+  await b("Archived vaults").click();
   await b(`Open ${title}`).click();
+  await b("Vault settings").click();
   await b("Reactivate vault").waitFor();
-  await expect(b("Add event expense")).toBeDisabled();
+  await expect(b("Add event expense")).toHaveCount(0);
   await b("Reactivate vault").click();
   await b("Archive vault").waitFor();
   await expect(b("Add event expense")).toBeEnabled();
@@ -414,6 +430,7 @@ const money = (value) =>
   await b("Add a person").click();
   await field("Person name").fill(`Coach ${run}`);
   await b("Save person").click();
+  await b("Saved People").click();
   await page
     .getByRole("checkbox", { name: `Coach ${run}`, exact: true })
     .waitFor();
@@ -425,7 +442,7 @@ const money = (value) =>
   await expect(b("Save event")).toBeEnabled();
   await b("Save event").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await page.getByText(/Receivable AED 100.00 · Payable AED 0.00/).waitFor();
+  await page.getByText("Owed to you · AED 100.00", { exact: true }).waitFor();
   const savedEvents = (await api(`/v1/vaults/${vault.id}/events`)).events;
   assert.equal(savedEvents.length, 2);
   const manual = savedEvents.find((item) => item.title === "Manual sides");
@@ -462,14 +479,12 @@ const money = (value) =>
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(paid).toBeDisabled();
   assert.equal(nonces.payment.length, countBefore + 1);
-  await b("Back to events").click();
-  await b("Open event Manual sides").click();
+  await b("Back to vault").click();
+  await b(/^Open event Manual sides,/).click();
   await b("Retry payment").click();
-  await page
-    .getByText(
-      "Participant 1 · Share AED 40.00 · Remaining AED 0.00 · Paid in full",
-    )
-    .waitFor();
+  await expect(
+    page.getByText("Share AED 40.00 · Paid in full", { exact: true }),
+  ).toBeVisible();
   assert.deepEqual(nonces.payment.slice(countBefore), [
     nonces.payment[countBefore],
     nonces.payment[countBefore],
@@ -477,6 +492,7 @@ const money = (value) =>
   const settled = (await api(`/v1/events/${manual.id}`)).event;
   assert.equal(settled.payments.length, 1);
   assert.equal(settled.payments[0].amountMinor, 4000);
+  await b("Payment history").click();
   await b(`Undo payment ${settled.payments[0].id}`).click();
   await expect(paid).toBeEnabled();
 
@@ -506,21 +522,21 @@ const money = (value) =>
     })
   ).event;
   assert.equal(legacy.partialPayments, true);
-  await b("Back to events").click();
-  await b("Open event Legacy account event").click();
+  await b("Back to vault").click();
+  await b(/^Open event Legacy account event,/).click();
   await b("Record payment for Player 1").click();
   await field("Payment amount · AED").fill("0.25");
   await b("Save payment").click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await expect(field("Payment amount · AED")).toHaveCount(0);
   assert.equal(
     (await api(`/v1/events/${legacy.id}`)).event.payments[0].amountMinor,
     25,
   );
 
-  await b("Back to events").click();
+  await b("Back to vault").click();
   await draftPitchBooking();
   await b("Save event").click();
-  await b("Back to events").waitFor();
+  await b("Back to vault").waitFor();
   const identical = (await api(`/v1/vaults/${vault.id}/events`)).events.filter(
     (item) => item.title === "Pitch booking",
   );

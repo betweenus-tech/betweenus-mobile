@@ -154,6 +154,7 @@ async function main() {
     await screenshot("selector-dark-320");
     await button("Use offline — free").click();
     await tab("Settings");
+    await button("Appearance").click();
     await selected("System");
     await tab("People");
     await button("+ Add person").click();
@@ -210,6 +211,7 @@ async function main() {
       1000,
     );
     await tab("Settings");
+    await button("Appearance").click();
     await appearance("Light").click();
     await selected("Light");
     await scheme("light");
@@ -243,6 +245,7 @@ async function main() {
     await page.reload();
     await scheme("dark");
     await tab("Settings");
+    await button("Appearance").click();
     await selected("Dark");
     await button("Switch mode").click();
 
@@ -256,6 +259,7 @@ async function main() {
     );
     await page.reload();
     await tab("Settings");
+    await button("Appearance").click();
     await selected("Dark");
     const savedAuth = await stored(authKey);
     assert.ok(savedAuth);
@@ -278,6 +282,7 @@ async function main() {
     await screenshot("account-debt-dark-430");
     await button("Close").click();
     await tab("Settings");
+    await button("Appearance").click();
     await appearance("Light").click();
     await scheme("light");
     await screenshot("account-settings-light-430");
@@ -290,6 +295,7 @@ async function main() {
     await page.reload();
     await scheme("dark");
     await tab("Settings");
+    await button("Appearance").click();
     await selected("System");
     assert.equal(await stored(appearanceKey), "invalid");
     assert.deepEqual(pageErrors, []);

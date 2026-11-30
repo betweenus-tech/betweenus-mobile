@@ -1,9 +1,16 @@
 import { amountInput, LEGACY_CURRENCY, type Currency } from "../currency/model";
 import React, { useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { BackHandler, Text, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { amountToMinor, ApiRequestError, money, request } from "../api";
-import { Button, Field, Sheet, useUi } from "../offline/ui";
+import {
+  Button,
+  ContextAction,
+  Disclosure,
+  Field,
+  NavigationRow,
+  useUi,
+} from "../offline/ui";
 import {
   personRequest,
   validateSavedPerson,
@@ -35,6 +42,7 @@ export type AccountEventsProps = {
   selectedEventId: string | null;
   onSelectEvent: (id: string | null) => void;
   onChanged: () => void;
+  vaultCurrencyActions?: React.ReactNode;
 };
 
 // Keep exact unconfirmed writes across navigation in the current app runtime.
@@ -75,6 +83,17 @@ export default function AccountEvents(props: AccountEventsProps) {
   const [amount, setAmount] = useState(""),
     [paymentError, setPaymentError] = useState("");
   const [addedPeople, setAddedPeople] = useState<SavedPerson[]>([]);
+  useEffect(() => {
+    if (!paying) return;
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        if (!lock.current) setPaying(null);
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [paying]);
   const allPeople = [
     ...people,
     ...addedPeople.filter((p) => !people.some((item) => item.id === p.id)),
@@ -425,6 +444,62 @@ export default function AccountEvents(props: AccountEventsProps) {
   }
   const visibleEvent = event?.id === selectedEventId ? event : null;
   const paymentCurrency = visibleEvent?.currency ?? vaultCurrency;
+  function participantName(participant: EventParticipant) {
+    if (participant.isSelf) return "You";
+    return participant.name.normalize("NFKC").trim().toLocaleLowerCase() ===
+      "you"
+      ? `${participant.name} · saved person`
+      : participant.name;
+  }
+
+  const paymentEditor = paying && (
+    <View style={s.card}>
+      <Text accessibilityRole="header" style={s.label}>
+        Record payment · {participantName(paying)}
+      </Text>
+      <Text style={s.small}>
+        Remaining {money(paying.remainingMinor, paymentCurrency)}. Records a
+        payment already made.
+      </Text>
+      <Field
+        label={`Payment amount · ${paymentCurrency}`}
+        value={amount}
+        onChangeText={setAmount}
+        keyboardType="decimal-pad"
+        editable={!busy && !pending}
+      />
+      <ContextAction
+        title="Use full remaining"
+        disabled={busy || !!pending}
+        onPress={() =>
+          setAmount(amountInput(paying.remainingMinor, paymentCurrency))
+        }
+      />
+      {!!paymentError && (
+        <Text accessibilityRole="alert" style={s.error}>
+          {paymentError}
+        </Text>
+      )}
+      <View style={s.row}>
+        <Button
+          title={
+            busy
+              ? "Saving payment…"
+              : pending
+                ? "Retry payment"
+                : "Save payment"
+          }
+          disabled={busy || (vault.archived && !pending)}
+          onPress={() => void savePayment()}
+        />
+        <ContextAction
+          title="Cancel payment"
+          disabled={busy}
+          onPress={() => setPaying(null)}
+        />
+      </View>
+    </View>
+  );
   return (
     <View style={{ gap: 16 }}>
       {pending && !wizard && !paying && (
@@ -454,201 +529,264 @@ export default function AccountEvents(props: AccountEventsProps) {
       )}
       {selectedEventId ? (
         <>
-          <Button
-            title="Back to events"
-            secondary
+          <ContextAction
+            title="Back to vault"
+            icon="chevron-back"
             disabled={busy}
             onPress={() => latest.current.onSelectEvent(null)}
           />
           {visibleEvent && (
             <>
-              <Text style={s.eyebrow}>PRIVATE VAULT EXPENSE</Text>
-              <Text style={s.title}>{visibleEvent.title}</Text>
-              <Text style={s.body}>
-                {visibleEvent.date} ·{" "}
-                {visibleEvent.splitMode === "manual"
-                  ? "Manual shares"
-                  : "Equal shares"}
-              </Text>
-              <Text style={s.amount}>
-                {money(visibleEvent.totalMinor, visibleEvent.currency)}
-              </Text>
-              <Text style={s.small}>
-                Paid by{" "}
-                {visibleEvent.payerId === "self"
-                  ? "you"
-                  : visibleEvent.participants.find(
-                      (p) => p.participantId === visibleEvent.payerId,
-                    )?.name || "saved participant"}
-                . Names and shares are snapshots from the event save.
-              </Text>
-              <View style={s.card}>
-                <Text style={s.section}>Your private event balance</Text>
+              <View style={{ gap: 4 }}>
+                <Text accessibilityRole="header" style={s.title}>
+                  {visibleEvent.title}
+                </Text>
                 <Text style={s.body}>
-                  Receivable{" "}
-                  {money(
-                    visibleEvent.balance.receivableMinor,
-                    visibleEvent.currency,
-                  )}{" "}
-                  · Payable{" "}
-                  {money(
-                    visibleEvent.balance.payableMinor,
-                    visibleEvent.currency,
-                  )}
+                  {visibleEvent.date} ·{" "}
+                  {visibleEvent.splitMode === "manual"
+                    ? "Manual shares"
+                    : "Equal shares"}
                 </Text>
                 <Text style={s.small}>
-                  Separate from accepted shared debts. Recording a payment
-                  updates this private ledger; no money is transferred.
+                  {money(visibleEvent.totalMinor, visibleEvent.currency)} paid
+                  by{" "}
+                  {visibleEvent.payerId === "self"
+                    ? "you"
+                    : visibleEvent.participants.find(
+                        (p) => p.participantId === visibleEvent.payerId,
+                      )?.name || "saved participant"}
                 </Text>
               </View>
-              <Text style={s.section}>Participants</Text>
-              {visibleEvent.participants.map((participant, index) => (
-                <View key={participant.participantId} style={s.card}>
-                  <Text style={s.cardTitle}>
-                    {participant.isSelf
-                      ? "You"
-                      : participant.name
-                            .normalize("NFKC")
-                            .trim()
-                            .toLocaleLowerCase() === "you"
-                        ? `${participant.name} · saved person`
-                        : participant.name}
-                  </Text>
-                  <Text style={s.small}>
-                    Participant {index + 1} · Share{" "}
-                    {money(participant.shareMinor, visibleEvent.currency)} ·
-                    Remaining{" "}
-                    {money(participant.remainingMinor, visibleEvent.currency)}
-                    {participant.participantId === visibleEvent.payerId
-                      ? " · Payer's own share"
-                      : participant.remainingMinor === 0
-                        ? " · Paid in full"
-                        : ""}
-                  </Text>
-                  {participant.participantId !== visibleEvent.payerId &&
-                    participant.remainingMinor > 0 && (
-                      <Button
-                        title={
-                          visibleEvent.partialPayments === false
-                            ? "Paid"
-                            : `Record payment for ${participant.isSelf ? "you" : participant.name}`
-                        }
-                        accessibilityLabel={
-                          visibleEvent.partialPayments === false
-                            ? `Mark ${participant.isSelf ? "your share" : participant.name} paid`
-                            : undefined
-                        }
-                        secondary
-                        disabled={busy || vault.archived || !!pending}
-                        onPress={() => {
-                          if (visibleEvent.partialPayments === false) {
-                            void recordPayment(
-                              visibleEvent,
-                              participant.participantId,
-                              participant.remainingMinor,
-                            );
-                            return;
-                          }
-                          setPaying(participant);
-                          setAmount("");
-                          setPaymentError("");
-                        }}
-                      />
+              <View style={s.card}>
+                <Text accessibilityRole="header" style={s.cardTitle}>
+                  Outstanding balances
+                </Text>
+                <View style={s.row}>
+                  <Text style={s.label}>
+                    Owed to you ·{" "}
+                    {money(
+                      visibleEvent.balance.receivableMinor,
+                      visibleEvent.currency,
                     )}
+                  </Text>
+                  <Text style={s.label}>
+                    You owe ·{" "}
+                    {money(
+                      visibleEvent.balance.payableMinor,
+                      visibleEvent.currency,
+                    )}
+                  </Text>
                 </View>
-              ))}
-              <Text style={s.section}>Payment history</Text>
-              {!visibleEvent.payments.length && (
-                <Text style={s.body}>No payments recorded.</Text>
-              )}
-              {visibleEvent.payments.map((payment) => {
-                const participant = visibleEvent.participants.find(
-                  (p) => p.participantId === payment.participantId,
-                );
-                const reversed = visibleEvent.payments.some(
-                  (p) => p.reversesId === payment.id,
-                );
-                return (
-                  <View key={payment.id} style={s.history}>
-                    <Text style={s.label}>
-                      {payment.amountMinor < 0
-                        ? "Payment reversed"
-                        : "Payment recorded"}{" "}
-                      ·{" "}
-                      {participant?.isSelf
-                        ? "You"
-                        : participant?.name || "Participant"}
-                    </Text>
-                    <Text style={s.body}>
-                      {money(payment.amountMinor, visibleEvent.currency)} ·{" "}
-                      {new Date(payment.createdAt).toLocaleString()}
-                    </Text>
-                    {!!payment.reversesId && (
-                      <Text style={s.small}>
-                        Correction of payment {payment.reversesId}
+                <Text style={s.small}>
+                  Private to this vault. Recording payments updates your ledger.
+                </Text>
+              </View>
+              <Text accessibilityRole="header" style={s.section}>
+                Participants
+              </Text>
+              <View style={s.list}>
+                {visibleEvent.participants.map((participant, index) => {
+                  const isPayer =
+                    participant.participantId === visibleEvent.payerId;
+                  const editing =
+                    paying?.participantId === participant.participantId;
+                  const name = participantName(participant);
+                  return (
+                    <React.Fragment key={participant.participantId}>
+                      {index > 0 && <View style={s.line} />}
+                      <View style={[s.navigationRow, { flexWrap: "wrap" }]}>
+                        <View
+                          style={{
+                            flexGrow: 1,
+                            flexShrink: 1,
+                            minWidth: 100,
+                            gap: 3,
+                          }}
+                        >
+                          <Text style={s.cardTitle}>{name}</Text>
+                          <Text style={s.small}>
+                            Share{" "}
+                            {money(
+                              participant.shareMinor,
+                              visibleEvent.currency,
+                            )}
+                            {isPayer
+                              ? " · Payer"
+                              : participant.remainingMinor === 0
+                                ? " · Paid in full"
+                                : ""}
+                          </Text>
+                          {!isPayer && participant.remainingMinor > 0 && (
+                            <Text style={s.label}>
+                              Remaining{" "}
+                              {money(
+                                participant.remainingMinor,
+                                visibleEvent.currency,
+                              )}
+                            </Text>
+                          )}
+                        </View>
+                        {!isPayer &&
+                          participant.remainingMinor > 0 &&
+                          !vault.archived &&
+                          !editing && (
+                            <ContextAction
+                              title={
+                                visibleEvent.partialPayments === false
+                                  ? "Paid"
+                                  : "Record payment"
+                              }
+                              accessibilityLabel={
+                                visibleEvent.partialPayments === false
+                                  ? `Mark ${participant.isSelf ? "your share" : name} paid`
+                                  : `Record payment for ${participant.isSelf ? "you" : name}`
+                              }
+                              disabled={busy || !!pending || !!paying}
+                              onPress={() => {
+                                if (visibleEvent.partialPayments === false) {
+                                  void recordPayment(
+                                    visibleEvent,
+                                    participant.participantId,
+                                    participant.remainingMinor,
+                                  );
+                                  return;
+                                }
+                                setPaying(participant);
+                                setAmount("");
+                                setPaymentError("");
+                              }}
+                            />
+                          )}
+                      </View>
+                      {editing && (
+                        <View style={{ padding: 10 }}>{paymentEditor}</View>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </View>
+              <Disclosure
+                key={visibleEvent.id}
+                title="Payment history"
+                summary={`${visibleEvent.payments.length} entries`}
+              >
+                {!visibleEvent.payments.length && (
+                  <Text style={s.small}>No payments recorded.</Text>
+                )}
+                {visibleEvent.payments.map((payment) => {
+                  const participant = visibleEvent.participants.find(
+                    (p) => p.participantId === payment.participantId,
+                  );
+                  const reversed = visibleEvent.payments.some(
+                    (p) => p.reversesId === payment.id,
+                  );
+                  return (
+                    <View key={payment.id} style={s.history}>
+                      <Text style={s.label}>
+                        {payment.amountMinor < 0
+                          ? "Payment reversed"
+                          : "Payment recorded"}{" "}
+                        ·{" "}
+                        {participant?.isSelf
+                          ? "You"
+                          : participant?.name || "Participant"}
                       </Text>
-                    )}
-                    {reversed && (
-                      <Text style={s.small}>
-                        Reversed; the original entry is retained.
+                      <Text style={s.body}>
+                        {money(payment.amountMinor, visibleEvent.currency)} ·{" "}
+                        {new Date(payment.createdAt).toLocaleString()}
                       </Text>
-                    )}
-                    {payment.amountMinor > 0 && !reversed && (
-                      <Button
-                        title={`Undo payment ${payment.id}`}
-                        secondary
-                        disabled={busy || vault.archived}
-                        onPress={() => void undoPayment(payment.id)}
-                      />
-                    )}
-                  </View>
-                );
-              })}
+                      {!!payment.reversesId && (
+                        <Text style={s.small}>
+                          Correction of payment {payment.reversesId}
+                        </Text>
+                      )}
+                      {reversed && (
+                        <Text style={s.small}>
+                          Reversed; the original entry is retained.
+                        </Text>
+                      )}
+                      {payment.amountMinor > 0 && !reversed && (
+                        <ContextAction
+                          title="Undo payment"
+                          accessibilityLabel={`Undo payment ${payment.id}`}
+                          disabled={busy || vault.archived}
+                          onPress={() => void undoPayment(payment.id)}
+                        />
+                      )}
+                    </View>
+                  );
+                })}
+              </Disclosure>
             </>
           )}
         </>
       ) : (
         <>
-          <Text style={s.section}>Saved expenses</Text>
-          <Text style={s.small}>
-            Private account vault expenses and repayment history stay separate
-            from accepted shared debts.
-          </Text>
-          <Button
-            title="Add event expense"
-            disabled={busy || vault.archived || !!pending}
-            onPress={() => {
-              setWizardError("");
-              setWizard(true);
-            }}
-          />
+          <View style={[s.row, { justifyContent: "space-between" }]}>
+            <Text accessibilityRole="header" style={s.section}>
+              {loading && !events.length
+                ? "Events"
+                : `Events · ${events.length}`}
+            </Text>
+            {!vault.archived && (
+              <ContextAction
+                title="Add event expense"
+                icon="add"
+                disabled={busy || !!pending}
+                onPress={() => {
+                  setWizardError("");
+                  setWizard(true);
+                }}
+              />
+            )}
+          </View>
           {!loading && !events.length && !error && (
             <Text style={s.body}>No saved expenses yet.</Text>
           )}
-          {events.map((item) => (
-            <View key={item.id} style={s.card}>
-              <Text style={s.cardTitle}>{item.title}</Text>
-              <Text style={s.body}>
-                {item.date} · {money(item.totalMinor, item.currency)}
-              </Text>
-              <Text style={s.small}>
-                Receivable {money(item.balance.receivableMinor, item.currency)}{" "}
-                · Payable {money(item.balance.payableMinor, item.currency)}
-              </Text>
-              <Button
-                title={`Open event ${item.title}`}
-                secondary
-                disabled={busy}
-                onPress={() => latest.current.onSelectEvent(item.id)}
-              />
+          {!!events.length && (
+            <View style={s.list}>
+              {events.map((item, index) => {
+                const { receivableMinor, payableMinor } = item.balance;
+                const outstanding = [
+                  receivableMinor
+                    ? `Owed to you ${money(receivableMinor, item.currency)}`
+                    : null,
+                  payableMinor
+                    ? `You owe ${money(payableMinor, item.currency)}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                return (
+                  <React.Fragment key={item.id}>
+                    {index > 0 && <View style={s.line} />}
+                    <NavigationRow
+                      title={item.title}
+                      subtitle={`${item.date} · ${outstanding || "Settled"}`}
+                      trailing={money(item.totalMinor, item.currency)}
+                      accessibilityLabel={`Open event ${item.title}, ${item.date}, total ${money(item.totalMinor, item.currency)}, ${outstanding || "Settled"}`}
+                      disabled={busy}
+                      onPress={() => latest.current.onSelectEvent(item.id)}
+                    />
+                  </React.Fragment>
+                );
+              })}
             </View>
-          ))}
-          <Button
-            title={vault.archived ? "Reactivate vault" : "Archive vault"}
-            secondary
-            disabled={busy}
-            onPress={() => void setArchived(!vault.archived)}
-          />
+          )}
+          <Disclosure
+            title="Vault settings"
+            summary={vault.archived ? "Archived" : "Active"}
+          >
+            {props.vaultCurrencyActions}
+            <Text style={s.small}>
+              Archiving retains all expenses, balances and payment history.
+            </Text>
+            <ContextAction
+              title={vault.archived ? "Reactivate vault" : "Archive vault"}
+              disabled={busy}
+              onPress={() => void setArchived(!vault.archived)}
+            />
+          </Disclosure>
         </>
       )}
       {vault.archived && (
@@ -663,14 +801,14 @@ export default function AccountEvents(props: AccountEventsProps) {
           Loading expenses…
         </Text>
       )}
-      {!!error && (
+      {!!error && (!paying || error !== paymentError) && (
         <Text accessibilityRole="alert" style={s.error}>
           {error}
         </Text>
       )}
-      <Button
+      <ContextAction
         title={selectedEventId ? "Reload event" : "Refresh expenses"}
-        secondary
+        icon="refresh"
         disabled={busy || loading}
         onPress={() =>
           void (selectedEventId ? loadDetail(selectedEventId) : loadList())
@@ -691,53 +829,6 @@ export default function AccountEvents(props: AccountEventsProps) {
         error={wizardError}
         retrying={pending?.kind === "event"}
       />
-      <Sheet
-        visible={!!paying}
-        title="Record payment"
-        onClose={() => {
-          if (!busy) setPaying(null);
-        }}
-      >
-        <Text style={s.body}>
-          {paying?.isSelf ? "You" : paying?.name} · Remaining{" "}
-          {money(paying?.remainingMinor ?? 0, paymentCurrency)}
-        </Text>
-        <Text style={s.small}>
-          Record a payment already made. This does not transfer money or notify
-          anyone.
-        </Text>
-        <Field
-          label={`Payment amount · ${paymentCurrency}`}
-          value={amount}
-          onChangeText={setAmount}
-          keyboardType="decimal-pad"
-          editable={!busy && !pending}
-        />
-        <Button
-          title="Use full remaining"
-          secondary
-          disabled={busy || !!pending}
-          onPress={() =>
-            setAmount(amountInput(paying?.remainingMinor ?? 0, paymentCurrency))
-          }
-        />
-        {!!paymentError && (
-          <Text accessibilityRole="alert" style={s.error}>
-            {paymentError}
-          </Text>
-        )}
-        <Button
-          title={
-            busy
-              ? "Saving payment…"
-              : pending
-                ? "Retry payment"
-                : "Save payment"
-          }
-          disabled={busy || (vault.archived && !pending)}
-          onPress={() => void savePayment()}
-        />
-      </Sheet>
     </View>
   );
 }

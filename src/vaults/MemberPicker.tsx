@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
 import { Pressable, Text, View } from "react-native";
-import { Button, useUi } from "../offline/ui";
+import { ContextAction, Field, useUi } from "../offline/ui";
 import type { SavedPerson } from "../people/model";
 
 export default function MemberPicker({
@@ -18,6 +19,20 @@ export default function MemberPicker({
 }) {
   const { c, s } = useUi();
   const selected = new Set(selectedIds);
+  const [query, setQuery] = useState("");
+  const search = query.trim().toLocaleLowerCase();
+  const names = new Map<string, number>();
+  for (const { name } of people) {
+    const key = name.trim().toLocaleLowerCase();
+    names.set(key, (names.get(key) ?? 0) + 1);
+  }
+  const rows = people
+    .map((person, index) => ({ person, ordinal: index + 1 }))
+    .filter(({ person }) =>
+      [person.name, person.email, person.phone].some((value) =>
+        value?.toLocaleLowerCase().includes(search),
+      ),
+    );
   return (
     <View style={{ gap: 12 }}>
       <Text style={s.label}>Members · {selected.size} / 100 selected</Text>
@@ -26,45 +41,79 @@ export default function MemberPicker({
         empty roster is fine; adding someone grants no account access or
         invitation.
       </Text>
-      {!people.length && <Text style={s.body}>No saved people yet.</Text>}
-      {people.map((person, index) => {
-        const checked = selected.has(person.id);
-        const blocked = disabled || (!checked && selected.size >= 100);
-        const description =
-          person.email || person.phone || `Saved person ${index + 1}`;
-        return (
-          <Pressable
-            key={person.id}
-            accessibilityRole="checkbox"
-            accessibilityLabel={`${person.name}, ${description}, saved person ${index + 1}`}
-            accessibilityState={{ checked, disabled: blocked }}
-            aria-checked={checked}
-            disabled={blocked}
-            onPress={() =>
-              onChange(
-                checked
-                  ? selectedIds.filter((id) => id !== person.id)
-                  : [...selectedIds, person.id],
-              )
-            }
-            style={[
-              s.card,
-              { minHeight: 60, borderColor: checked ? c.accent : c.line },
-              blocked && { opacity: 0.5 },
-            ]}
-          >
-            <Text style={s.cardTitle}>
-              {checked ? "☑" : "☐"} {person.name}
-            </Text>
-            <Text style={s.small}>
-              Saved person {index + 1} · {description}
-            </Text>
-          </Pressable>
-        );
-      })}
-      <Button
+      {people.length > 8 && (
+        <Field
+          label="Find a saved person"
+          value={query}
+          onChangeText={setQuery}
+          editable={!disabled}
+        />
+      )}
+      {!rows.length && (
+        <Text accessibilityRole="status" style={s.body}>
+          {people.length
+            ? "No saved people match your search."
+            : "No saved people yet."}
+        </Text>
+      )}
+      {!!rows.length && (
+        <View style={s.list}>
+          {rows.map(({ person, ordinal }, index) => {
+            const checked = selected.has(person.id);
+            const blocked = disabled || (!checked && selected.size >= 100);
+            const contact = person.email || person.phone;
+            const nameKey = person.name.trim().toLocaleLowerCase();
+            const description = [
+              contact,
+              !contact || nameKey === "you" || (names.get(nameKey) ?? 0) > 1
+                ? `Saved person ${ordinal}`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <React.Fragment key={person.id}>
+                {index > 0 && <View style={s.line} />}
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={`${person.name}, ${description}`}
+                  accessibilityState={{ checked, disabled: blocked }}
+                  aria-checked={checked}
+                  disabled={blocked}
+                  onPress={() =>
+                    onChange(
+                      checked
+                        ? selectedIds.filter((id) => id !== person.id)
+                        : [...selectedIds, person.id],
+                    )
+                  }
+                  style={({ pressed }) => [
+                    s.navigationRow,
+                    (checked || pressed) && {
+                      backgroundColor: c.pale,
+                    },
+                    blocked && { opacity: 0.55 },
+                  ]}
+                >
+                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                    <Text style={s.label}>{person.name}</Text>
+                    <Text style={s.small}>{description}</Text>
+                  </View>
+                  <Ionicons
+                    name={checked ? "checkbox" : "square-outline"}
+                    size={22}
+                    color={c.accent}
+                    accessible={false}
+                  />
+                </Pressable>
+              </React.Fragment>
+            );
+          })}
+        </View>
+      )}
+      <ContextAction
         title="Add a person"
-        secondary
+        icon="person-add-outline"
         disabled={disabled}
         onPress={onAddPerson}
       />

@@ -1,6 +1,14 @@
 import React, { useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
 import { Pressable, Text, View } from "react-native";
-import { Button, Field, Sheet, useUi } from "../offline/ui";
+import {
+  Button,
+  ContextAction,
+  Disclosure,
+  Field,
+  NavigationRow,
+  useUi,
+} from "../offline/ui";
 import {
   currencies,
   currencyName,
@@ -25,52 +33,108 @@ export function CurrencyField({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const { s } = useUi();
+  const [limit, setLimit] = useState(12);
+  const { c, s } = useUi();
   const search = query.trim().toLowerCase();
   const matches = currencies.filter((currency) =>
     `${currency} ${currencyName(currency)}`.toLowerCase().includes(search),
   );
   return (
-    <View style={{ gap: 8 }}>
-      <Text style={s.label}>{label}</Text>
-      <Button
-        secondary
-        title={`${value} · ${currencyName(value)}`}
+    <View style={s.list}>
+      <Pressable
+        accessibilityRole="button"
         accessibilityLabel={`${label}, ${value} ${currencyName(value)}`}
+        accessibilityState={{ expanded: open, disabled }}
         disabled={disabled}
         onPress={() => {
           setQuery("");
-          setOpen(true);
+          setLimit(12);
+          setOpen(!open);
         }}
-      />
-      <Sheet visible={open} title={label} onClose={() => setOpen(false)}>
-        <Field
-          label="Search currencies"
-          placeholder="Currency name or code"
-          value={query}
-          onChangeText={setQuery}
-          autoCorrect={false}
+        style={({ pressed }) => [
+          s.rowBetween,
+          { padding: 12, minHeight: 48 },
+          pressed && { backgroundColor: c.pale },
+          disabled && { opacity: 0.55 },
+        ]}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={s.label}>{label}</Text>
+          <Text style={s.small}>
+            {value} · {currencyName(value)}
+          </Text>
+        </View>
+        <Ionicons
+          name={open ? "chevron-up" : "chevron-down"}
+          size={18}
+          color={c.accent}
+          accessible={false}
         />
-        {!matches.length && (
-          <Text style={s.body}>No currencies match your search.</Text>
-        )}
-        {matches.map((currency) => (
-          <Pressable
-            key={currency}
-            accessibilityRole="button"
-            accessibilityState={{ selected: currency === value }}
-            onPress={() => {
-              onChange(currency);
-              setOpen(false);
+      </Pressable>
+      {open && !disabled && (
+        <View
+          style={{
+            gap: 8,
+            padding: 12,
+            borderTopWidth: 1,
+            borderColor: c.line,
+          }}
+        >
+          <Field
+            label="Search currencies"
+            placeholder="Currency name or code"
+            value={query}
+            onChangeText={(text) => {
+              setQuery(text);
+              setLimit(12);
             }}
-            style={[s.card, { minHeight: 48 }]}
-          >
-            <Text style={s.cardTitle}>
-              {currency} · {currencyName(currency)}
+            autoCorrect={false}
+          />
+          {!matches.length && (
+            <Text accessibilityRole="status" style={s.body}>
+              No currencies match your search.
             </Text>
-          </Pressable>
-        ))}
-      </Sheet>
+          )}
+          <View style={s.list}>
+            {matches.slice(0, limit).map((currency) => (
+              <Pressable
+                key={currency}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: currency === value }}
+                onPress={() => {
+                  setOpen(false);
+                  if (currency !== value) onChange(currency);
+                }}
+                style={({ pressed }) => [
+                  s.rowBetween,
+                  { minHeight: 48, padding: 10 },
+                  (pressed || currency === value) && {
+                    backgroundColor: c.pale,
+                  },
+                ]}
+              >
+                <Text style={[s.label, { flex: 1 }]}>
+                  {currency} · {currencyName(currency)}
+                </Text>
+                {currency === value && (
+                  <Ionicons
+                    name="checkmark"
+                    size={18}
+                    color={c.accent}
+                    accessible={false}
+                  />
+                )}
+              </Pressable>
+            ))}
+          </View>
+          {matches.length > limit && (
+            <ContextAction
+              title="Show more currencies"
+              onPress={() => setLimit(limit + 12)}
+            />
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -87,7 +151,7 @@ export default function CurrencySettings({
   onRetry?: () => void;
 }) {
   const { s } = useUi();
-  const [editor, setEditor] = useState(false);
+  const [editor, setEditor] = useState<"saved" | "suggestions" | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [oldPair, setOldPair] = useState<string | null>(null);
@@ -122,7 +186,7 @@ export default function CurrencySettings({
     );
     setRate(quote?.rate ?? "");
     setSuggestion(suggested && quote ? quote : null);
-    setEditor(true);
+    setEditor(suggested ? "suggestions" : "saved");
   }
   const disabled = working || !!unavailable;
   const replacedPair = pairKey(base, quoteCurrency);
@@ -156,23 +220,101 @@ export default function CurrencySettings({
           next,
         ],
       },
-      () => setEditor(false),
+      () => setEditor(null),
     );
   };
+  const rateEditor = editor && (
+    <View style={s.card}>
+      <Text accessibilityRole="header" style={s.cardTitle}>
+        {oldPair ? "Edit exchange rate" : "Add exchange rate"}
+      </Text>
+      <CurrencyField
+        label="Base currency"
+        value={base}
+        onChange={setBase}
+        disabled={working}
+      />
+      <CurrencyField
+        label="Quote currency"
+        value={quoteCurrency}
+        onChange={setQuoteCurrency}
+        disabled={working}
+      />
+      <Field
+        label={`1 ${base} = how many ${quoteCurrency}?`}
+        value={rate}
+        onChangeText={setRate}
+        keyboardType="decimal-pad"
+        editable={!working}
+      />
+      <Text style={s.body}>
+        {base === "USD" || quoteCurrency === "USD"
+          ? "USD reference rate"
+          : "Custom pair"}{" "}
+        · {base} to {quoteCurrency}
+      </Text>
+      {!!error && (
+        <Text style={s.error} accessibilityRole="alert">
+          {error}
+        </Text>
+      )}
+      {duplicate && (
+        <Text style={s.error} accessibilityRole="alert">
+          This pair already has a saved rate. Edit it to replace the quote.
+        </Text>
+      )}
+      <View style={s.row}>
+        <Button
+          title="Save rate"
+          disabled={disabled || duplicate}
+          onPress={saveRate}
+        />
+        <ContextAction
+          title="Cancel rate edit"
+          disabled={working}
+          onPress={() => {
+            setEditor(null);
+            setError("");
+          }}
+        />
+      </View>
+      {oldPair && (
+        <ContextAction
+          danger
+          title="Remove rate"
+          disabled={disabled}
+          onPress={() => {
+            void persist(
+              {
+                ...settings,
+                rates: settings.rates.filter(
+                  (saved) =>
+                    pairKey(saved.baseCurrency, saved.quoteCurrency) !==
+                    oldPair,
+                ),
+              },
+              () => setEditor(null),
+            );
+          }}
+        />
+      )}
+    </View>
+  );
   return (
     <>
-      <View style={s.card}>
-        <Text style={s.cardTitle}>Currency and exchange rates</Text>
+      <View style={{ gap: 8 }}>
+        <Text accessibilityRole="header" style={s.section}>
+          Currency
+        </Text>
         {!!unavailable && (
           <>
             <Text style={s.body} accessibilityRole="alert">
               {unavailable}
             </Text>
             {!!onRetry && (
-              <Button
+              <ContextAction
                 title="Reload currency settings"
                 onPress={onRetry}
-                secondary
               />
             )}
           </>
@@ -185,148 +327,97 @@ export default function CurrencySettings({
           }
           disabled={disabled}
         />
-        <Text style={s.body}>
+        <Text style={s.small}>
           Totals estimate outstanding balances using your saved rates.
         </Text>
-        {!!error && !editor && (
-          <Text style={s.error} accessibilityRole="alert">
-            {error}
-          </Text>
-        )}
-        {settings.rates.map((quote) => (
-          <View
-            style={s.card}
-            key={pairKey(quote.baseCurrency, quote.quoteCurrency)}
-          >
-            <Text style={s.cardTitle}>{rateLabel(quote)}</Text>
-            <Text style={s.body}>
-              {quote.source === "manual" ? "Manual" : "Suggested"} · As of{" "}
-              {quote.asOf.slice(0, 10)}
-            </Text>
-            {quote.source === "suggested" && (
-              <Text style={s.body}>
-                {
-                  suggestions.find(
-                    ({ quote: hint }) =>
-                      hint.baseCurrency === quote.baseCurrency &&
-                      hint.quoteCurrency === quote.quoteCurrency,
-                  )?.sourceName
-                }
-              </Text>
-            )}
-            <Button
-              secondary
-              disabled={disabled}
-              title={`Edit ${quote.baseCurrency}/${quote.quoteCurrency} rate`}
-              onPress={() => edit(quote)}
-            />
-          </View>
-        ))}
-        <Button
-          title="Add exchange rate"
-          disabled={disabled}
-          onPress={() => edit()}
-        />
-      </View>
-      <View style={s.card}>
-        <Text style={s.cardTitle}>Reference rate suggestions</Text>
-        <Text style={s.body}>
-          Peg reference rates. Your bank’s rate may differ.
-        </Text>
-        {suggestions.map(({ quote, sourceName }) => {
-          const exists = settings.rates.some(
-            (saved) =>
-              pairKey(saved.baseCurrency, saved.quoteCurrency) ===
-              pairKey(quote.baseCurrency, quote.quoteCurrency),
-          );
-          return (
-            <View key={quote.quoteCurrency + quote.baseCurrency} style={s.card}>
-              <Text style={s.cardTitle}>{rateLabel(quote)}</Text>
-              <Text style={s.body}>
-                {sourceName} · Verified {quote.asOf.slice(0, 10)}
-              </Text>
-              <Button
-                secondary
-                title={
-                  exists
-                    ? `${quote.baseCurrency}/${quote.quoteCurrency} rate already saved`
-                    : `Use ${quote.baseCurrency}/${quote.quoteCurrency} suggestion`
-                }
-                disabled={disabled || exists}
-                onPress={() => edit(quote, true)}
-              />
-            </View>
-          );
-        })}
-      </View>
-      <Sheet
-        visible={editor}
-        title={oldPair ? "Edit exchange rate" : "Add exchange rate"}
-        onClose={() => {
-          if (!working) setEditor(false);
-        }}
-      >
-        <CurrencyField
-          label="Base currency"
-          value={base}
-          onChange={setBase}
-          disabled={working}
-        />
-        <CurrencyField
-          label="Quote currency"
-          value={quoteCurrency}
-          onChange={setQuoteCurrency}
-          disabled={working}
-        />
-        <Field
-          label={`1 ${base} = how many ${quoteCurrency}?`}
-          value={rate}
-          onChangeText={setRate}
-          keyboardType="decimal-pad"
-          editable={!working}
-        />
-        <Text style={s.body}>
-          {base === "USD" || quoteCurrency === "USD"
-            ? "USD reference rate"
-            : "Custom pair"}{" "}
-          · {base} to {quoteCurrency}
-        </Text>
-        {duplicate && (
-          <Text style={s.error} accessibilityRole="alert">
-            This pair already has a saved rate. Edit it to replace the quote.
-          </Text>
-        )}
         {!!error && (
-          <Text style={s.error} accessibilityRole="alert">
+          <Text
+            style={s.error}
+            accessibilityRole={editor ? undefined : "alert"}
+          >
             {error}
           </Text>
         )}
-        <Button
-          title="Save rate"
-          disabled={disabled || duplicate}
-          onPress={saveRate}
-        />
-        {oldPair && (
-          <Button
-            secondary
-            title="Remove rate"
-            disabled={disabled}
-            onPress={() => {
-              void persist(
-                {
-                  ...settings,
-                  rates: settings.rates.filter(
-                    (saved) =>
-                      pairKey(saved.baseCurrency, saved.quoteCurrency) !==
-                      oldPair,
-                  ),
-                },
-                () => setEditor(false),
+        <Disclosure
+          title="Exchange rates"
+          summary={`${settings.rates.length} saved`}
+        >
+          {settings.rates.length ? (
+            <View style={s.list}>
+              {settings.rates.map((quote, index) => {
+                const key = pairKey(quote.baseCurrency, quote.quoteCurrency);
+                const sourceName =
+                  quote.source === "suggested"
+                    ? suggestions.find(
+                        ({ quote: hint }) =>
+                          hint.baseCurrency === quote.baseCurrency &&
+                          hint.quoteCurrency === quote.quoteCurrency,
+                      )?.sourceName
+                    : undefined;
+                return (
+                  <React.Fragment key={key}>
+                    {index > 0 && <View style={s.line} />}
+                    <NavigationRow
+                      title={rateLabel(quote)}
+                      subtitle={`${sourceName ?? (quote.source === "manual" ? "Manual" : "Suggested")} · As of ${quote.asOf.slice(0, 10)}`}
+                      accessibilityLabel={`Edit ${quote.baseCurrency}/${quote.quoteCurrency} rate`}
+                      disabled={disabled || !!editor}
+                      onPress={() => edit(quote)}
+                    />
+                    {editor === "saved" && oldPair === key && rateEditor}
+                  </React.Fragment>
+                );
+              })}
+            </View>
+          ) : (
+            <Text style={s.small}>No exchange rates saved.</Text>
+          )}
+          {editor === "saved" && !oldPair ? (
+            rateEditor
+          ) : (
+            <ContextAction
+              title="Add exchange rate"
+              icon="add"
+              disabled={disabled || !!editor}
+              onPress={() => edit()}
+            />
+          )}
+        </Disclosure>
+        <Disclosure title="Reference rate suggestions" summary="Currency pegs">
+          <Text style={s.small}>
+            Peg reference rates. Your bank’s rate may differ.
+          </Text>
+          <View style={s.list}>
+            {suggestions.map(({ quote, sourceName }, index) => {
+              const key = pairKey(quote.baseCurrency, quote.quoteCurrency);
+              const exists = settings.rates.some(
+                (saved) =>
+                  pairKey(saved.baseCurrency, saved.quoteCurrency) ===
+                  pairKey(quote.baseCurrency, quote.quoteCurrency),
               );
-            }}
-          />
-        )}
-      </Sheet>
+              return (
+                <React.Fragment key={key}>
+                  {index > 0 && <View style={s.line} />}
+                  <NavigationRow
+                    title={rateLabel(quote)}
+                    subtitle={`${sourceName} · Verified ${quote.asOf.slice(0, 10)}${exists ? " · Saved" : ""}`}
+                    accessibilityLabel={`${exists ? "Saved" : "Use"} ${quote.baseCurrency}/${quote.quoteCurrency} reference rate`}
+                    disabled={disabled || exists || !!editor}
+                    onPress={() => edit(quote, true)}
+                  />
+                  {editor === "suggestions" &&
+                    suggestion &&
+                    pairKey(
+                      suggestion.baseCurrency,
+                      suggestion.quoteCurrency,
+                    ) === key &&
+                    rateEditor}
+                </React.Fragment>
+              );
+            })}
+          </View>
+        </Disclosure>
+      </View>
     </>
   );
 }

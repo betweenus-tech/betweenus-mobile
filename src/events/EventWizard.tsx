@@ -5,7 +5,15 @@ import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import EventDateField from "../offline/EventDateField";
-import { Button, Field, Sheet, useUi, uiStyles } from "../offline/ui";
+import {
+  Button,
+  ContextAction,
+  Disclosure,
+  Field,
+  Sheet,
+  useUi,
+  uiStyles,
+} from "../offline/ui";
 import PersonEditor from "../people/PersonEditor";
 import type { PersonInput, SavedPerson } from "../people/model";
 import {
@@ -58,7 +66,11 @@ function Selection({
       aria-checked={checked}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.selection, checked && styles.selected]}
+      style={({ pressed }) => [
+        styles.selection,
+        (checked || pressed) && styles.selected,
+        disabled && { opacity: 0.55 },
+      ]}
     >
       <View style={styles.personText}>
         <Text style={s.label}>{label}</Text>
@@ -76,6 +88,7 @@ function Selection({
         }
         color={c.accent}
         size={22}
+        accessible={false}
       />
     </Pressable>
   );
@@ -273,13 +286,9 @@ function WizardSession({
     }
     return undefined;
   };
-  function personGroup(title: string, group: SavedPerson[]) {
-    if (!group.length) return null;
+  function personRows(group: SavedPerson[]) {
     return (
-      <View style={styles.group}>
-        <Text accessibilityRole="header" style={s.cardTitle}>
-          {title}
-        </Text>
+      <View style={s.list}>
         {group.map((person) => (
           <Selection
             key={person.id}
@@ -312,13 +321,72 @@ function WizardSession({
         onClose={close}
         scrollKey={step}
         onRequestClose={back}
+        footer={
+          <View style={styles.footer}>
+            {preview?.remainingMinor != null &&
+              draft.splitMode === "manual" && (
+                <View
+                  style={[s.row, { justifyContent: "space-between" }]}
+                  accessibilityLiveRegion="polite"
+                >
+                  <Text style={s.label}>
+                    {preview.remainingMinor < 0
+                      ? "Over-allocated"
+                      : "Remaining to allocate"}
+                  </Text>
+                  <Text style={s.label}>
+                    {amountLabel(Math.abs(preview.remainingMinor))}
+                  </Text>
+                </View>
+              )}
+            <View style={[s.row, { justifyContent: "space-between" }]}>
+              {step > 0 ? (
+                <ContextAction
+                  title="Back"
+                  icon="chevron-back"
+                  disabled={locked}
+                  onPress={back}
+                />
+              ) : (
+                <ContextAction
+                  title="Cancel"
+                  disabled={locked}
+                  onPress={close}
+                />
+              )}
+              {step < 2 ? (
+                <Button
+                  title="Next"
+                  disabled={
+                    locked || editingDate || (step === 1 && payerNeedsReview)
+                  }
+                  onPress={next}
+                />
+              ) : (
+                <Button
+                  title={
+                    locked
+                      ? "Saving event…"
+                      : retrying
+                        ? "Retry event save"
+                        : "Save event"
+                  }
+                  disabled={locked || !submission}
+                  onPress={() => void save()}
+                />
+              )}
+            </View>
+          </View>
+        }
       >
         <View style={styles.header}>
-          <Text style={s.body}>{vaultTitle}</Text>
+          <Text style={s.body}>
+            {vaultTitle} · Step {step + 1} of {steps.length}
+          </Text>
           <View
             style={styles.progress}
-            accessible
-            accessibilityLabel={`Step ${step + 1} of 3`}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
           >
             {steps.map((label, index) => (
               <View
@@ -387,11 +455,27 @@ function WizardSession({
               {count === 1 ? "1 participant" : `${count} participants`}
               {count === 100 ? " · Maximum reached" : ""}
             </Text>
-            {personGroup("Vault members", members)}
-            {personGroup("Saved People", savedPeople)}
-            <Button
+            {!!members.length && (
+              <Disclosure
+                title="Vault members"
+                summary={`${members.filter((person) => selected.has(person.id)).length} selected`}
+                defaultExpanded
+              >
+                {personRows(members)}
+              </Disclosure>
+            )}
+            {!!savedPeople.length && (
+              <Disclosure
+                title="Saved People"
+                summary={`${savedPeople.filter((person) => selected.has(person.id)).length} selected`}
+                defaultExpanded={!members.length}
+              >
+                {personRows(savedPeople)}
+              </Disclosure>
+            )}
+            <ContextAction
               title="Add a person"
-              secondary
+              icon="person-add-outline"
               disabled={locked || count >= 100}
               onPress={() => {
                 setMessage("");
@@ -467,18 +551,6 @@ function WizardSession({
                 onPress={() => update({ splitMode: "manual" })}
               />
             </View>
-            {preview.remainingMinor !== null && (
-              <View style={styles.summary} accessibilityLiveRegion="polite">
-                <Text style={s.cardTitle}>
-                  {preview.remainingMinor < 0
-                    ? "Over-allocated"
-                    : "Remaining to allocate"}
-                </Text>
-                <Text style={s.cardTitle}>
-                  {amountLabel(Math.abs(preview.remainingMinor))}
-                </Text>
-              </View>
-            )}
             <View style={styles.group}>
               {draft.splitMode === "equal"
                 ? preview.allocations.map(({ participantId, shareMinor }) => (
@@ -535,33 +607,6 @@ function WizardSession({
             {(step === 2 && error) || message}
           </Text>
         )}
-        <View style={styles.group}>
-          {step < 2 ? (
-            <Button
-              title="Next"
-              disabled={
-                locked || editingDate || (step === 1 && payerNeedsReview)
-              }
-              onPress={next}
-            />
-          ) : (
-            <Button
-              title={
-                locked
-                  ? "Saving event…"
-                  : retrying
-                    ? "Retry event save"
-                    : "Save event"
-              }
-              disabled={locked || !submission}
-              onPress={() => void save()}
-            />
-          )}
-          {step > 0 && (
-            <Button title="Back" secondary disabled={locked} onPress={back} />
-          )}
-          <Button title="Cancel" secondary disabled={locked} onPress={close} />
-        </View>
       </Sheet>
       <PersonEditor
         visible={addingPerson}
@@ -587,17 +632,17 @@ function createStyles(scheme: AppColorScheme) {
     segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: c.line },
     completed: { backgroundColor: c.accent },
     group: { gap: 8 },
+    footer: { gap: 8 },
     selection: {
       ...s.rowBetween,
       minHeight: 48,
       paddingHorizontal: 12,
       paddingVertical: 10,
-      borderWidth: 1,
-      borderColor: c.line,
-      borderRadius: 12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.line,
       backgroundColor: c.surface,
     },
-    selected: { backgroundColor: c.pale, borderColor: c.accent },
+    selected: { backgroundColor: c.pale },
     personText: { flex: 1, minWidth: 0 },
     summary: {
       padding: 14,
