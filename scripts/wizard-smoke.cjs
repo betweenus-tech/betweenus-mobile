@@ -268,6 +268,44 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
     false,
     "a saved person named You is not inferred to be the owner",
   );
+  await page.setViewportSize({ width: 320, height: 932 });
+  await tab("Vaults");
+  await b("Archived vaults").click();
+  await page.getByText("Weekly team", { exact: true }).click();
+  await b("Vault settings").click();
+  await b("Reactivate vault").click();
+  const earlierEvent = page.getByRole("button").filter({
+    has: page.getByText(old.title, { exact: true }),
+  });
+  const expectEarlierBalance = async (amount) => {
+    await expect(
+      earlierEvent.getByText("Original expense · AED 100.00", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      earlierEvent.getByText(`Owed to you · AED ${amount}`, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      earlierEvent.getByText("You owe · AED 0.00", { exact: true }),
+    ).toBeVisible();
+  };
+  await expectEarlierBalance("50.00");
+  await earlierEvent.click();
+  await b("Record payment · Player 1").click();
+  await b("Use full remaining · AED 50.00").click();
+  await b("Save payment").click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await b("‹ Back to vault").click();
+  await expectEarlierBalance("0.00");
+  await page.setViewportSize({ width: 390, height: 932 });
+  await page.reload();
+  await tab("Vaults");
+  await page.getByText("Weekly team", { exact: true }).click();
+  await expectEarlierBalance("0.00");
+  await earlierEvent.click();
+  await b("Payment history · Player 1").click();
+  await b("Undo payment").click();
+  await b("‹ Back to vault").click();
+  await expectEarlierBalance("50.00");
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
   console.log(

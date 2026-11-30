@@ -65,6 +65,20 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
     );
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
+  const pitchRow = page.getByRole("button").filter({
+    has: page.getByText("Pitch booking", { exact: true }),
+  });
+  const expectPitchBalance = async (amount) => {
+    await expect(
+      pitchRow.getByText("Original expense · USD 630.00", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      pitchRow.getByText(`Owed to you · USD ${amount}`, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      pitchRow.getByText("You owe · USD 0.00", { exact: true }),
+    ).toBeVisible();
+  };
   await page.goto(origin);
   await button("Use offline — free").click();
   for (const name of ["Home", "People", "Vaults", "Settings"]) {
@@ -106,6 +120,22 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await expect(button("‹ Back to vault")).toHaveCount(0);
   await page.getByText("Friday football", { exact: true }).click();
   await page.getByText("Pitch booking", { exact: true }).click();
+  await button("‹ Back to vault").click();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 932 });
+    await expectPitchBalance("585.00");
+    const row = await pitchRow.boundingBox();
+    assert.ok(
+      row && row.height <= 132,
+      `Event summary remains compact at ${width}px`,
+    );
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  }
+  await pitchRow.click();
   await button("Record payment · Player 1").click();
   await page.getByLabel("Payment amount · USD", { exact: true }).fill("46");
   await button("Save payment").click();
@@ -113,18 +143,30 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await page.getByLabel("Payment amount · USD", { exact: true }).fill("20");
   await button("Save payment").click();
   await page.getByText("Owed to you · USD 565.00", { exact: true }).waitFor();
-  await button("Record payment · Player 1").click();
-  await button("Use full remaining · USD 25.00").click();
-  await button("Save payment").click();
-  await page.getByText("Owed to you · USD 540.00", { exact: true }).waitFor();
-  await button("Payment history · Player 1").click();
-  await button("Undo payment").last().click();
-  await page.getByText("Owed to you · USD 565.00", { exact: true }).waitFor();
+  await button("‹ Back to vault").click();
+  await expectPitchBalance("565.00");
+  await pitchRow.click();
   await button("Record payment · Player 1").click();
   await button("Use full remaining · USD 25.00").click();
   await button("Save payment").click();
   await page.getByText("Owed to you · USD 540.00", { exact: true }).waitFor();
   await button("‹ Back to vault").click();
+  await expectPitchBalance("540.00");
+  await pitchRow.click();
+  await button("Payment history · Player 1").click();
+  await button("Undo payment").last().click();
+  await page.getByText("Owed to you · USD 565.00", { exact: true }).waitFor();
+  await button("‹ Back to vault").click();
+  await expectPitchBalance("565.00");
+  await pitchRow.click();
+  await button("Record payment · Player 1").click();
+  await button("Use full remaining · USD 25.00").click();
+  await button("Save payment").click();
+  await page.getByText("Owed to you · USD 540.00", { exact: true }).waitFor();
+  await page.reload();
+  await tab("Vaults");
+  await page.getByText("Friday football", { exact: true }).click();
+  await expectPitchBalance("540.00");
   await button("Vault settings").click();
   await button("Archive vault").click();
   await button("Reactivate vault").waitFor();
@@ -294,7 +336,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   assert.deepEqual(failedResponses, []);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS offline four tabs: football split/payments/undo, archive balances, multiple events, name grouping/directions, People and Vaults root taps and detail back, mode/reload persistence, failed-write retry, 500-character note at 320/390, 320/430 no overflow, no external requests.",
+    "PASS offline four tabs: football split/payment/undo summaries, archive balances, multiple events, name grouping/directions, People and Vaults root taps and detail back, mode/reload persistence, failed-write retry, 500-character note at 320/390, 320/430 no overflow, no external requests.",
   );
   await browser.close();
 })().catch((e) => {

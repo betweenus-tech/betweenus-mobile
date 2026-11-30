@@ -686,17 +686,39 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             </View>
             {vault.events.length > 0 ? (
               <View style={s.list}>
-                {vault.events.map((item, index) => (
-                  <React.Fragment key={item.id}>
-                    {index > 0 && <View style={s.line} />}
-                    <NavigationRow
-                      title={item.title}
-                      subtitle={`${item.date} · ${item.participants.length} people`}
-                      trailing={money(item.totalMinor, vaultCurrency)}
-                      onPress={() => setEventId(item.id)}
-                    />
-                  </React.Fragment>
-                ))}
+                {vault.events.map((item, index) => {
+                  const balance = eventBalances(item);
+                  return (
+                    <React.Fragment key={item.id}>
+                      {index > 0 && <View style={s.line} />}
+                      <NavigationRow
+                        title={item.title}
+                        subtitle={
+                          <>
+                            <Text style={s.small}>
+                              {item.date} · {item.participants.length} people
+                            </Text>
+                            <Text style={s.small}>
+                              Original expense ·{" "}
+                              {money(item.totalMinor, vaultCurrency)}
+                            </Text>
+                            <View style={[s.row, { columnGap: 10, rowGap: 3 }]}>
+                              <Text style={s.label}>
+                                Owed to you ·{" "}
+                                {money(balance.receivableMinor, vaultCurrency)}
+                              </Text>
+                              <Text style={s.label}>
+                                You owe ·{" "}
+                                {money(balance.payableMinor, vaultCurrency)}
+                              </Text>
+                            </View>
+                          </>
+                        }
+                        onPress={() => setEventId(item.id)}
+                      />
+                    </React.Fragment>
+                  );
+                })}
               </View>
             ) : (
               <Text style={s.body}>No expenses yet.</Text>
