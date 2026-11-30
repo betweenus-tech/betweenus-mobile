@@ -211,7 +211,7 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await page.getByText("Owed to you · AED 30.00", { exact: true }).waitFor();
   await page.getByText(/Your own share AED 0.00/).waitFor();
   const paid = b("Mark Player 1 paid");
-  await expect(paid).toHaveText("Paid");
+  await expect(paid.getByText("Paid", { exact: true })).toBeVisible();
   await paid.evaluate((button) => {
     button.click();
     button.click();
