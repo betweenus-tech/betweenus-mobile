@@ -498,8 +498,20 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     return (
       <NavigationRow
         key={r.id}
-        title={r.note || r.name}
-        subtitle={`${r.note ? `${r.name} · ` : ""}${r.direction === "lent" ? "Owes you" : "You owe"} · ${r.date}${due === 0 ? " · Settled" : ""}`}
+        title={r.name}
+        subtitle={
+          <>
+            <Text style={s.small}>
+              {r.direction === "lent" ? "Owes you" : "You owe"} · {r.date}
+              {due === 0 ? " · Settled" : ""}
+            </Text>
+            {!!r.note && (
+              <Text numberOfLines={1} style={s.small}>
+                {r.note}
+              </Text>
+            )}
+          </>
+        }
         trailing={
           <>
             <Text style={[s.label, { textAlign: "right" }]}>

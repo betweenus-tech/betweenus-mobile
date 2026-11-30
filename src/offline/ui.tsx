@@ -117,7 +117,9 @@ export function NavigationRow({
     >
       {icon && <Ionicons name={icon} color={c.accent} size={20} />}
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-        <Text style={s.cardTitle}>{title}</Text>
+        <Text numberOfLines={2} style={s.cardTitle}>
+          {title}
+        </Text>
         {typeof subtitle === "string" ? (
           <Text style={s.small}>{subtitle}</Text>
         ) : (

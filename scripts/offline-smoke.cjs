@@ -167,7 +167,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
     .fill("A little help");
   await button("Save personal record").click();
   await tab("People");
-  await page.getByText("Sam", { exact: true }).click();
+  await page.getByRole("button", { name: /^Sam ·? ?(?:1 record)/i }).click();
   await page.getByText("You owe · USD 120.50", { exact: true }).waitFor();
   await page.getByText("A little help", { exact: true }).click();
   await button("Record repayment").click();
@@ -177,11 +177,11 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await tab("Settings");
   await tab("People");
   await expect(button("Record repayment")).toHaveCount(0);
-  await page.getByText("Sam", { exact: true }).click();
+  await page.getByRole("button", { name: /^Sam ·? ?(?:1 record)/i }).click();
   await page.getByText("A little help", { exact: true }).click();
   await tab("People");
   await expect(button("‹ Back to person")).toHaveCount(0);
-  await page.getByText("Sam", { exact: true }).click();
+  await page.getByRole("button", { name: /^Sam ·? ?(?:1 record)/i }).click();
   await page.getByText("A little help", { exact: true }).click();
   await page.evaluate(() => {
     window.__restoreStorageSetItem = Storage.prototype.setItem;
@@ -260,6 +260,33 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await tab("People");
   await page.getByText("sam", { exact: true }).click();
   await page.getByText("Personal records · 2", { exact: true }).waitFor();
+  await tab("Home");
+  await button("+ Add debt").click();
+  await page
+    .getByLabel("Person's name", { exact: true })
+    .fill("Long note test");
+  await page.getByLabel("Amount · USD", { exact: true }).fill("1");
+  await button("Date and note").click();
+  const longNote = "x".repeat(500);
+  await page.getByLabel("Note · optional", { exact: true }).fill(longNote);
+  await button("Save personal record").click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  const longNoteRow = page.getByRole("button", { name: /^Long note test/ });
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 932 });
+    const row = await longNoteRow.boundingBox();
+    assert.ok(
+      row && row.height <= 110,
+      `Long note remains one preview line at ${width}px`,
+    );
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  }
+  await longNoteRow.click();
+  await expect(page.getByText(longNote, { exact: true })).toBeVisible();
   assert.deepEqual(external, []);
   assert.deepEqual(failedResponses, []);
   assert.deepEqual(errors, []);
