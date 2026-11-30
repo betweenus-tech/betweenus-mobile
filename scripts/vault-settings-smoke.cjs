@@ -294,10 +294,14 @@ async function run() {
     await expect(button("Add event expense")).toBeVisible();
 
     await tab("Settings");
-    await button(/^Appearance.*System/).click();
+    const appearance = button(/^Appearance/);
+    await expect(
+      appearance.getByText("System · Dark", { exact: true }),
+    ).toBeVisible();
+    await appearance.click();
     await button("Light").click();
-    await expect(button(/^Appearance.*Light/)).toBeVisible();
-    await button(/^Appearance.*Light/).click();
+    await expect(appearance.getByText("Light", { exact: true })).toBeVisible();
+    await appearance.click();
     await button(/^Exchange rates/).click();
     await button("Add exchange rate").click();
     await field("1 USD = how many AED?").fill("1.15");
