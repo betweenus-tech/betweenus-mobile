@@ -87,6 +87,7 @@ export function NavigationRow({
   trailing,
   onPress,
   accessibilityLabel,
+  accessibilityHint,
   disabled = false,
   icon,
 }: {
@@ -95,6 +96,7 @@ export function NavigationRow({
   trailing?: React.ReactNode;
   onPress: () => void;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
   disabled?: boolean;
   icon?: IconName;
 }) {
@@ -103,6 +105,7 @@ export function NavigationRow({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -152,6 +155,8 @@ export function Disclosure({
     <View style={s.list}>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityHint={summary}
         accessibilityState={{ expanded }}
         onPress={() => setExpanded(!expanded)}
         style={({ pressed }) => [

@@ -28,6 +28,7 @@ import {
   addPayment,
   emptyLedger,
   eventBalances,
+  vaultBalanceRows,
   eventPayment,
   eventRemaining,
   eventUndo,
@@ -44,7 +45,16 @@ import {
   validDate,
 } from "./model";
 import { createLedgerStore } from "./storage";
-import { Button, Choice, Field, Sheet, useUi } from "./ui";
+import {
+  Button,
+  Choice,
+  ContextAction,
+  Disclosure,
+  Field,
+  NavigationRow,
+  Sheet,
+  useUi,
+} from "./ui";
 import OfflineOverview from "./OfflineOverview";
 import MemberPicker from "../vaults/MemberPicker";
 import { setVaultRoster, validateMemberIds } from "../vaults/roster";
@@ -486,71 +496,53 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     const currency = r.currency ?? LEGACY_CURRENCY;
     const due = remaining(r.amountMinor, r.payments);
     return (
-      <Pressable
-        accessibilityRole="button"
+      <NavigationRow
         key={r.id}
-        onPress={() => {
-          setError("");
-          setRecordId(r.id);
-        }}
-        style={s.card}
-      >
-        <View style={s.rowBetween}>
-          <Text numberOfLines={1} style={[s.cardTitle, { flex: 1 }]}>
-            {r.name}
-          </Text>
-          <View style={{ alignItems: "flex-end" }}>
-            <Text style={s.label}>{money(due, currency)}</Text>
+        title={r.note || r.name}
+        subtitle={`${r.note ? `${r.name} · ` : ""}${r.direction === "lent" ? "Owes you" : "You owe"} · ${r.date}${due === 0 ? " · Settled" : ""}`}
+        trailing={
+          <>
+            <Text style={[s.label, { textAlign: "right" }]}>
+              {money(due, currency)}
+            </Text>
             <AmountEstimate
               minor={due}
               currency={currency}
               valuation={valuation}
             />
-          </View>
-        </View>
-        <Text style={s.small}>
-          {r.direction === "lent" ? "Owes you" : "You owe"} · {r.date}
-          {remaining(r.amountMinor, r.payments) === 0 ? " · Settled" : ""}
-        </Text>
-        {!!r.note && (
-          <Text numberOfLines={1} style={s.body}>
-            {r.note}
-          </Text>
-        )}
-      </Pressable>
+          </>
+        }
+        onPress={() => {
+          setError("");
+          setRecordId(r.id);
+        }}
+      />
     );
   }
   function vaultRow(v: Ledger["vaults"][number]) {
+    const currency = v.currency ?? LEGACY_CURRENCY;
+    const receivable = v.events.reduce(
+      (sum, e) => sum + eventBalances(e).receivableMinor,
+      0,
+    );
     return (
-      <Pressable
-        accessibilityRole="button"
+      <NavigationRow
         key={v.id}
-        style={s.card}
+        title={v.title}
+        subtitle={`${v.kind === "permanent" ? "Permanent" : "Temporary"} · ${v.events.length} events${v.archived ? " · Archived" : ""}`}
+        trailing={
+          <>
+            <Text style={[s.label, { textAlign: "right" }]}>
+              {money(receivable, currency)}
+            </Text>
+            <Text style={s.small}>Owed to you</Text>
+          </>
+        }
         onPress={() => {
           setError("");
           setVaultId(v.id);
         }}
-      >
-        <View style={s.rowBetween}>
-          <Text style={[s.cardTitle, { flex: 1 }]}>{v.title}</Text>
-          <Ionicons name="chevron-forward" color={c.muted} size={18} />
-        </View>
-        <Text style={s.tag}>
-          {v.kind === "permanent" ? "PERMANENT · REUSABLE" : "TEMPORARY"}
-          {v.archived ? " · ARCHIVED" : ""}
-        </Text>
-        <Text style={s.small}>
-          {v.currency ?? LEGACY_CURRENCY} · {v.events.length} events · Owed to
-          you{" "}
-          {money(
-            v.events.reduce(
-              (sum, e) => sum + eventBalances(e).receivableMinor,
-              0,
-            ),
-            v.currency ?? LEGACY_CURRENCY,
-          )}
-        </Text>
-      </Pressable>
+      />
     );
   }
   const hasDetails = !!record || !!vault;
@@ -602,151 +594,166 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         )}
         {!form && record && (
           <>
-            <Text style={s.eyebrow}>
-              {record.direction === "lent" ? "OWED TO YOU" : "YOU OWE"} ·
-              REMAINING
+            <Text accessibilityRole="header" style={s.title}>
+              {record.name}
             </Text>
-            <Text style={s.amount}>
-              {money(
-                remaining(record.amountMinor, record.payments),
-                recordCurrency,
-              )}
-            </Text>
-            <Text style={s.section}>{record.name}</Text>
-            <Text style={s.body}>
-              Original {money(record.amountMinor, recordCurrency)} ·{" "}
-              {record.date}
-            </Text>
+            <View style={[s.card, { backgroundColor: c.pale }]}>
+              <Text style={s.label}>
+                {record.direction === "lent" ? "Owed to you" : "You owe"} ·
+                Remaining
+              </Text>
+              <Text style={s.amount}>
+                {money(
+                  remaining(record.amountMinor, record.payments),
+                  recordCurrency,
+                )}
+              </Text>
+              <AmountEstimate
+                minor={remaining(record.amountMinor, record.payments)}
+                currency={recordCurrency}
+                valuation={valuation}
+              />
+              <Text style={s.body}>
+                Original {money(record.amountMinor, recordCurrency)} ·{" "}
+                {record.date}
+              </Text>
+            </View>
             {!!record.note && <Text style={s.body}>{record.note}</Text>}
             {remaining(record.amountMinor, record.payments) > 0 && (
-              <Button
+              <ContextAction
                 title="Record repayment"
+                icon="add"
                 disabled={busy}
                 onPress={() => openForm("payment")}
               />
             )}
-            <Text style={s.section}>Repayment history</Text>
-            {history(record.payments)}
+            <Disclosure
+              title="Repayment history"
+              summary={`${record.payments.length} entries`}
+            >
+              {history(record.payments)}
+            </Disclosure>
           </>
         )}
         {!form && vault && !event && (
           <>
-            <Text style={s.section}>{vault.title}</Text>
-            <Text style={s.tag}>
-              {vault.kind === "permanent"
-                ? "PERMANENT · REUSABLE"
-                : "TEMPORARY"}
-              {vault.archived ? " · ARCHIVED" : ""}
-            </Text>
-            <Text style={s.body}>
-              {vault.archived
-                ? "Archived for safekeeping. All events, history and unpaid balances are retained. Reactivate to make changes."
-                : "Each expense has its own date, participants and payer. Your last event roster is carried into the next form for convenience."}
-            </Text>
-            {!vault.archived && (
-              <Button
-                title="Add event expense"
-                disabled={busy}
-                onPress={() => {
-                  setError("");
-                  setWizardTarget({ vaultId: vault.id, tab });
-                }}
-              />
-            )}
-            <Text style={s.label}>Vault currency · {vaultCurrency}</Text>
-            {!vault.events.length && !vault.archived && (
-              <Button
-                title="Change vault currency"
-                secondary
-                disabled={busy}
-                onPress={() => openForm("vaultCurrency")}
-              />
-            )}
-            <Text style={s.section}>
-              Vault members · {vault.memberIds?.length || 0}
+            <Text accessibilityRole="header" style={s.title}>
+              {vault.title}
             </Text>
             <Text style={s.small}>
-              You own this vault. You are included separately when choosing
-              event participants. Membership does not invite anyone or grant
-              access.
+              {vault.kind === "permanent" ? "Permanent" : "Temporary"} ·{" "}
+              {vaultCurrency}
+              {vault.archived ? " · Archived" : ""}
             </Text>
-            {vault.memberIds === undefined && (
-              <Text style={s.body}>
-                This earlier vault has no configured roster. Its event
-                participants remain unchanged.
-              </Text>
+            {vault.archived && (
+              <Text style={s.body}>Reactivate this vault to make changes.</Text>
             )}
-            {(vault.memberIds || []).slice(0, 3).map((memberId) => {
-              const member = savedPeople.find(
-                (person) => person.id === memberId,
-              )!;
-              return (
-                <View key={memberId} style={s.card}>
-                  <Text style={s.cardTitle}>{member.name}</Text>
-                  <Text style={s.small}>
-                    {member.email || member.phone || "Saved person"}
-                  </Text>
-                </View>
-              );
-            })}
-            {(vault.memberIds?.length || 0) > 3 && (
-              <Text style={s.small}>
-                {vault.memberIds!.length - 3} more members · Manage members to
-                view everyone.
-              </Text>
-            )}
-            {!vault.archived && (
-              <Button
-                title="Manage members"
-                secondary
-                disabled={busy}
-                onPress={() => openForm("roster")}
+            <View style={[s.card, { backgroundColor: c.pale }]}>
+              <BalanceTotals
+                totals={valuation.balances(vaultBalanceRows([vault]))}
               />
-            )}
-            <Text style={s.section}>
-              Event expenses · {vault.events.length}
-            </Text>
-            {vault.events.map((e) => (
-              <Pressable
-                accessibilityRole="button"
-                key={e.id}
-                style={s.card}
-                onPress={() => setEventId(e.id)}
+            </View>
+            <View style={s.rowBetween}>
+              <Text
+                accessibilityRole="header"
+                style={[s.section, { flexShrink: 1 }]}
               >
-                <Text style={s.cardTitle}>{e.title}</Text>
-                <Text style={s.small}>
-                  {e.date} · {money(e.totalMinor, vaultCurrency)} ·{" "}
-                  {e.participants.length} people
-                </Text>
-                <Text style={s.label}>
-                  Owed to you{" "}
-                  {money(eventBalances(e).receivableMinor, vaultCurrency)} · You
-                  owe {money(eventBalances(e).payableMinor, vaultCurrency)}
-                </Text>
-              </Pressable>
-            ))}
-            {!vault.events.length && (
-              <Text style={s.body}>
-                No expenses yet. Start with the first shared moment.
+                Event expenses · {vault.events.length}
               </Text>
+              {!vault.archived && (
+                <ContextAction
+                  title="Add event expense"
+                  icon="add"
+                  disabled={busy}
+                  onPress={() => {
+                    setError("");
+                    setWizardTarget({ vaultId: vault.id, tab });
+                  }}
+                />
+              )}
+            </View>
+            {vault.events.length > 0 ? (
+              <View style={s.list}>
+                {vault.events.map((item, index) => (
+                  <React.Fragment key={item.id}>
+                    {index > 0 && <View style={s.line} />}
+                    <NavigationRow
+                      title={item.title}
+                      subtitle={`${item.date} · ${item.participants.length} people`}
+                      trailing={money(item.totalMinor, vaultCurrency)}
+                      onPress={() => setEventId(item.id)}
+                    />
+                  </React.Fragment>
+                ))}
+              </View>
+            ) : (
+              <Text style={s.body}>No expenses yet.</Text>
             )}
-            <Button
-              title={vault.archived ? "Reactivate vault" : "Archive vault"}
-              secondary
-              disabled={busy}
-              onPress={() =>
-                void save((current) => ({
-                  ...current,
-                  vaults: current.vaults.map((v) =>
-                    v.id === vault.id ? { ...v, archived: !v.archived } : v,
-                  ),
-                }))
-              }
-            />
-            <Text style={s.small}>
-              Archiving hides this vault from the active list. It never deletes
-              records or removes unpaid balances from your overview.
-            </Text>
+            <Disclosure
+              title={`Vault members · ${vault.memberIds?.length || 0}`}
+            >
+              <Text style={s.small}>
+                Membership does not invite anyone or grant access.
+              </Text>
+              {vault.memberIds === undefined && (
+                <Text style={s.body}>
+                  This earlier vault has no roster. Its event participants are
+                  kept.
+                </Text>
+              )}
+              {(vault.memberIds || []).map((memberId) => {
+                const member = savedPeople.find(
+                  (person) => person.id === memberId,
+                );
+                return (
+                  member && (
+                    <View key={memberId} style={s.history}>
+                      <Text style={s.cardTitle}>{member.name}</Text>
+                      <Text style={s.small}>
+                        {member.email || member.phone || "Saved person"}
+                      </Text>
+                    </View>
+                  )
+                );
+              })}
+              {!vault.archived && (
+                <ContextAction
+                  title="Manage members"
+                  onPress={() => openForm("roster")}
+                  disabled={busy}
+                />
+              )}
+            </Disclosure>
+            <Disclosure
+              title="Vault settings"
+              summary={`${vaultCurrency} · ${vault.archived ? "Archived" : "Active"}`}
+            >
+              {!vault.events.length && !vault.archived && (
+                <ContextAction
+                  title="Change vault currency"
+                  disabled={busy}
+                  onPress={() => openForm("vaultCurrency")}
+                />
+              )}
+              <Text style={s.small}>
+                Archiving hides the vault from the active list. Records and
+                unpaid balances are kept.
+              </Text>
+              <ContextAction
+                title={vault.archived ? "Reactivate vault" : "Archive vault"}
+                disabled={busy}
+                onPress={() =>
+                  void save((current) => ({
+                    ...current,
+                    vaults: current.vaults.map((item) =>
+                      item.id === vault.id
+                        ? { ...item, archived: !item.archived }
+                        : item,
+                    ),
+                  }))
+                }
+              />
+            </Disclosure>
           </>
         )}
         {!form && vault && event && (
@@ -757,15 +764,14 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             >
               <Text style={s.link}>‹ Back to vault</Text>
             </Pressable>
-            <Text style={s.section}>{event.title}</Text>
+            <Text accessibilityRole="header" style={s.title}>
+              {event.title}
+            </Text>
             <Text style={s.body}>
               {event.date} · Paid by{" "}
               {event.payerId === "self" && event.splitMode
                 ? "You"
                 : event.participants.find((p) => p.id === event.payerId)?.name}
-            </Text>
-            <Text style={s.amount}>
-              {money(event.totalMinor, vaultCurrency)}
             </Text>
             <View style={[s.card, { backgroundColor: c.pale }]}>
               <Text style={s.label}>
@@ -775,6 +781,9 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
               <Text style={s.label}>
                 You owe ·{" "}
                 {money(eventBalances(event).payableMinor, vaultCurrency)}
+              </Text>
+              <Text style={s.small}>
+                Original expense · {money(event.totalMinor, vaultCurrency)}
               </Text>
               <Text style={s.small}>
                 {event.participants.length}{" "}
@@ -791,7 +800,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             </View>
             <Text style={s.section}>Participants & payments</Text>
             {event.participants.map((p) => (
-              <View key={p.id} style={s.card}>
+              <View key={p.id} style={[s.history, { paddingHorizontal: 12 }]}>
                 <View style={s.rowBetween}>
                   <Text style={s.cardTitle}>
                     {p.name}
@@ -817,7 +826,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                 {p.id !== event.payerId &&
                   eventRemaining(event, p.id) > 0 &&
                   !vault.archived && (
-                    <Button
+                    <ContextAction
                       title={
                         event.partialPayments === false
                           ? "Paid"
@@ -828,7 +837,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                           ? `Mark ${p.name} paid`
                           : undefined
                       }
-                      secondary
+                      icon="checkmark"
                       disabled={busy}
                       onPress={() => {
                         if (event.partialPayments === false) {
@@ -849,7 +858,14 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                     />
                   )}
                 {p.id !== event.payerId &&
-                  history(historyFor(event, p.id), p.id)}
+                  historyFor(event, p.id).length > 0 && (
+                    <Disclosure
+                      title={`Payment history · ${p.name}`}
+                      summary={`${historyFor(event, p.id).length} entries`}
+                    >
+                      {history(historyFor(event, p.id), p.id)}
+                    </Disclosure>
+                  )}
               </View>
             ))}
           </>
@@ -885,14 +901,29 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                   />
                 </View>
                 <Text style={s.section}>Personal records</Text>
-                {linked.records.map(recordRow)}
+                {linked.records.length ? (
+                  <View style={s.list}>{linked.records.map(recordRow)}</View>
+                ) : (
+                  <Text style={s.body}>
+                    No personal records for this person.
+                  </Text>
+                )}
               </SavedPersonDetails>
             ) : selectedPerson ? (
               <>
-                <Pressable accessibilityRole="button" onPress={close}>
-                  <Text style={s.link}>‹ Back to People</Text>
-                </Pressable>
-                <Text style={s.title}>{selectedPerson.name}</Text>
+                <ContextAction title="‹ Back to People" onPress={close} />
+                <Text accessibilityRole="header" style={s.title}>
+                  {selectedPerson.name}
+                </Text>
+                <ContextAction
+                  title="Add debt for this person"
+                  icon="add"
+                  onPress={() => {
+                    openForm("record");
+                    setName(selectedPerson.name);
+                  }}
+                  disabled={!ready || busy}
+                />
                 <View style={[s.card, { backgroundColor: c.pale }]}>
                   <BalanceTotals
                     totals={valuation.balances(
@@ -906,7 +937,9 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                 <Text style={s.section}>
                   Personal records · {selectedPerson.records.length}
                 </Text>
-                {selectedPerson.records.map(recordRow)}
+                <View style={s.list}>
+                  {selectedPerson.records.map(recordRow)}
+                </View>
               </>
             ) : (
               <>
@@ -932,63 +965,27 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                     <Text style={s.link}>+ Add debt</Text>
                   </Pressable>
                 </View>
-                {people.map((p) => (
-                  <Pressable
-                    accessibilityRole="button"
-                    key={p.key}
-                    style={s.card}
-                    onPress={() => updatePath(() => ({ personKey: p.key }))}
-                  >
-                    <View style={s.rowBetween}>
-                      <View style={[s.row, { flex: 1, flexWrap: "nowrap" }]}>
-                        <View
-                          style={{
-                            width: 39,
-                            height: 39,
-                            borderRadius: 14,
-                            backgroundColor: c.pale,
-                            alignItems: "center",
-                            justifyContent: "center",
-                          }}
-                        >
-                          <Text
-                            style={{
-                              color: c.accent,
-                              fontSize: 17,
-                              fontWeight: "600",
-                            }}
-                          >
-                            {p.name.slice(0, 1).toUpperCase()}
-                          </Text>
-                        </View>
-                        <Text style={[s.cardTitle, { flex: 1 }]}>{p.name}</Text>
-                      </View>
-                      <Ionicons
-                        name="chevron-forward"
-                        size={18}
-                        color={c.muted}
-                      />
-                    </View>
-                    <Text style={s.small}>{p.records.length} records</Text>
-                  </Pressable>
-                ))}
-                {!people.length && (
-                  <View style={s.empty}>
-                    <Ionicons
-                      name="people-outline"
-                      size={32}
-                      color={c.accent}
-                    />
-                    <Text style={s.cardTitle}>Start with someone you know</Text>
-                    <Text style={[s.body, { textAlign: "center" }]}>
-                      Earlier personal records stay here. They are not
-                      automatically linked to saved people.
-                    </Text>
+                {people.length > 0 ? (
+                  <View style={s.list}>
+                    {people.map((person, index) => (
+                      <React.Fragment key={person.key}>
+                        {index > 0 && <View style={s.line} />}
+                        <NavigationRow
+                          title={person.name}
+                          subtitle={`${person.records.length} ${person.records.length === 1 ? "record" : "records"}`}
+                          onPress={() =>
+                            updatePath(() => ({ personKey: person.key }))
+                          }
+                        />
+                      </React.Fragment>
+                    ))}
                   </View>
+                ) : (
+                  <Text style={s.body}>No earlier name groups.</Text>
                 )}
                 <Text style={s.small}>
-                  Names are grouped locally by spelling, ignoring case and extra
-                  spaces. Original records stay separate.
+                  Earlier records are grouped by local name spelling and remain
+                  separate from saved people.
                 </Text>
               </>
             )}
@@ -997,17 +994,14 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         {!hasDetails && tab === "vaults" && (
           <>
             <View style={s.rowBetween}>
-              <View>
-                <Text style={s.title}>Vaults</Text>
-                <Text style={s.small}>A home for every shared moment.</Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
+              <Text accessibilityRole="header" style={s.title}>
+                Vaults
+              </Text>
+              <ContextAction
+                title="+ Create vault"
                 disabled={!ready || busy}
                 onPress={() => openForm("vault")}
-              >
-                <Text style={s.link}>+ Create vault</Text>
-              </Pressable>
+              />
             </View>
             <View style={s.row}>
               <Choice
@@ -1021,7 +1015,18 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                 onPress={() => setArchived(true)}
               />
             </View>
-            {ledger.vaults.filter((v) => v.archived === archived).map(vaultRow)}
+            {ledger.vaults.some((item) => item.archived === archived) && (
+              <View style={s.list}>
+                {ledger.vaults
+                  .filter((item) => item.archived === archived)
+                  .map((item, index) => (
+                    <React.Fragment key={item.id}>
+                      {index > 0 && <View style={s.line} />}
+                      {vaultRow(item)}
+                    </React.Fragment>
+                  ))}
+              </View>
+            )}
             {!ledger.vaults.some((v) => v.archived === archived) && (
               <View style={s.empty}>
                 <Ionicons name="albums-outline" size={32} color={c.accent} />
@@ -1065,36 +1070,27 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                   );
               }}
             />
-            <View style={s.card}>
-              <Text style={s.tag}>OFFLINE · FREE · DEVICE ONLY</Text>
-              <Text style={s.cardTitle}>A private record on this device</Text>
+            <Disclosure
+              title="Storage & privacy"
+              summary="Offline · Device only"
+            >
               <Text style={s.body}>
-                No account, syncing, or notifications. BetweenUs does not upload
-                these records or contact anyone.
+                These records stay on this device without app-level encryption.
+                Clearing app data, uninstalling or losing this device can erase
+                them. On the web, records stay in this browser. Backup and
+                export are unavailable.
               </Text>
+            </Disclosure>
+            <View style={s.list}>
+              <NavigationRow
+                title="Switch mode"
+                subtitle="Your offline records stay on this device."
+                accessibilityLabel="Switch mode"
+                accessibilityHint="Your offline records stay on this device."
+                disabled={busy}
+                onPress={onExit}
+              />
             </View>
-            <View style={s.card}>
-              <Text style={s.cardTitle}>Storage & privacy</Text>
-              <Text style={s.body}>
-                Records are stored locally, without app-level encryption.
-                Clearing app data, uninstalling, or losing this device can lose
-                them. Browser records stay in this browser. Backup and export
-                are not available yet.
-              </Text>
-            </View>
-            <Button
-              title="Switch mode"
-              secondary
-              disabled={busy}
-              onPress={onExit}
-            />
-            <Text style={s.small}>
-              Account mode stays separate. Switching does not upload or delete
-              your offline records.
-            </Text>
-            <Text style={[s.small, { textAlign: "center" }]}>
-              BetweenUs · A record, not a payment service.
-            </Text>
           </>
         )}
 
@@ -1172,19 +1168,20 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
               onChangeText={setAmount}
               keyboardType="decimal-pad"
             />
-            <Field
-              label="Date · YYYY-MM-DD"
-              value={date}
-              onChangeText={setDate}
-              maxLength={10}
-            />
-            <Field
-              label="Note · optional"
-              value={note}
-              onChangeText={setNote}
-              multiline
-              maxLength={500}
-            />
+            <Disclosure title="Date and note" summary={date}>
+              <Field
+                label="Date · YYYY-MM-DD"
+                value={date}
+                onChangeText={setDate}
+                maxLength={10}
+              />
+              <Field
+                label="Note · optional"
+                value={note}
+                onChangeText={setNote}
+                maxLength={500}
+              />
+            </Disclosure>
           </>
         )}
         {form === "vault" && (

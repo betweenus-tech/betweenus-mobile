@@ -43,6 +43,7 @@ import {
   accountPeople,
   confirmedPersonBalances,
 } from "./navigation/accountPeople";
+import { ContextAction, Disclosure, NavigationRow, useUi } from "./offline/ui";
 const labels = {
   pending: "Awaiting confirmation",
   accepted: "Confirmed",
@@ -333,6 +334,18 @@ function DebtHome({
         setBusy(false);
     }
   }
+  const { s: ui } = useUi();
+  const originalBalances = balances.filter(
+    (balance) =>
+      balance.currency !== valuation.currency &&
+      (balance.receivableMinor !== 0 || balance.payableMinor !== 0),
+  );
+  const privateOriginalBalances =
+    vaultBalances?.filter(
+      (balance) =>
+        balance.currency !== valuation.currency &&
+        (balance.receivableMinor !== 0 || balance.payableMinor !== 0),
+    ) ?? [];
   const total = valuation.balances(balances);
   const pending = debts.filter((d) => d.status === "pending").length;
   const groups = accountPeople(debts, me?.id);
@@ -382,6 +395,7 @@ function DebtHome({
     if (tab === "people" && (person || allRequests)) {
       setPerson(null);
       setAllRequests(false);
+      setFilter("all");
       return true;
     }
     if (tab !== "home") {
@@ -462,50 +476,73 @@ function DebtHome({
     );
   }
   function rows(items: Debt[]) {
-    return items.length ? (
-      items.map((debt) => (
-        <Pressable
-          key={debt.id}
-          accessibilityRole="button"
-          accessibilityLabel={`Open debt: ${debt.description}`}
-          onPress={() => openDebt(debt)}
-          style={s.debt}
-        >
-          <View style={s.rowBetween}>
-            <Text style={[s.cardTitle, { flex: 1 }]}>
-              {debt.lenderId === me?.id ? debt.borrowerEmail : debt.lenderEmail}
-            </Text>
-            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-          </View>
-          <Text style={s.body}>{debt.description}</Text>
-          <View style={s.rowBetween}>
-            <Text style={s.amount}>
-              {money(debt.amountMinor, debt.currency)}
-            </Text>
-            <Text style={s.small}>
-              {debt.lenderId === me?.id ? "owes you" : "you owe"}
-            </Text>
-          </View>
-          <AmountEstimate
-            minor={debt.amountMinor}
-            currency={debt.currency}
-            valuation={valuation}
-          />
-          <Text style={s.status}>{labels[debt.status]}</Text>
-        </Pressable>
-      ))
-    ) : loaded ? (
-      <View style={s.card}>
-        <Text style={s.cardTitle}>A clear page</Text>
+    if (!items.length)
+      return loaded ? (
         <Text style={s.body}>No matching requests yet.</Text>
+      ) : null;
+    return (
+      <View style={ui.list}>
+        {items.map((debt, index) => {
+          const lent = debt.lenderId === me?.id;
+          const counterparty = lent ? debt.borrowerEmail : debt.lenderEmail;
+          const original = money(debt.amountMinor, debt.currency);
+          return (
+            <React.Fragment key={debt.id}>
+              {index > 0 && <View style={ui.line} />}
+              <NavigationRow
+                title={debt.description}
+                subtitle={`${counterparty} · ${lent ? "Owes you" : "You owe"} · ${labels[debt.status]}`}
+                trailing={
+                  <>
+                    <Text style={[s.label, { textAlign: "right" }]}>
+                      {original}
+                    </Text>
+                    <AmountEstimate
+                      minor={debt.amountMinor}
+                      currency={debt.currency}
+                      valuation={valuation}
+                    />
+                  </>
+                }
+                accessibilityLabel={`Open debt: ${debt.description}`}
+                accessibilityHint={`${counterparty} · ${lent ? "Owes you" : "You owe"} · ${original} · ${labels[debt.status]}`}
+                onPress={() => openDebt(debt)}
+              />
+            </React.Fragment>
+          );
+        })}
       </View>
-    ) : null;
+    );
+  }
+  function showRequests(next: Filter = "all") {
+    setAllRequests(true);
+    setPerson(null);
+    setSavedId(null);
+    setFilter(next);
+    setDetails((current) => ({ ...current, people: null }));
+    navigate("people");
+    listRef.current?.scrollTo({ y: 0, animated: false });
+  }
+  function originalAmounts(items: Balance[]) {
+    return items.map((balance) => (
+      <View key={balance.currency} style={ui.history}>
+        <Text style={s.label}>{balance.currency}</Text>
+        <Text style={s.body}>
+          Owed to you · {money(balance.receivableMinor, balance.currency)}
+        </Text>
+        <Text style={s.body}>
+          You owe · {money(balance.payableMinor, balance.currency)}
+        </Text>
+      </View>
+    ));
   }
   function detailPage(debt: Debt) {
     return (
       <>
-        {button("‹ Back", () => back(), true, false)}
-        <Text style={s.title}>Debt details</Text>
+        <ContextAction title="‹ Back" onPress={() => back()} />
+        <Text accessibilityRole="header" style={s.title}>
+          Debt details
+        </Text>
         <View style={s.balanceCard}>
           <Text style={s.balanceSmall}>{labels[debt.status]}</Text>
           <Text style={s.balanceAmount}>
@@ -518,56 +555,62 @@ function DebtHome({
           currency={debt.currency}
           valuation={valuation}
         />
-        <View style={s.card}>
-          <Text style={s.label}>Lent by</Text>
-          <Text style={s.body}>{debt.lenderEmail}</Text>
-          <Text style={s.label}>Borrowed by</Text>
-          <Text style={s.body}>{debt.borrowerEmail}</Text>
+        <View style={ui.list}>
+          <View style={ui.disclosureBody}>
+            <Text style={s.body}>Lent by {debt.lenderEmail}</Text>
+            <Text style={s.body}>Borrowed by {debt.borrowerEmail}</Text>
+          </View>
         </View>
         {debt.status === "pending" &&
           debt.borrowerEmail.toLowerCase() === me?.email.toLowerCase() && (
-            <View style={s.card}>
-              <Text style={s.sectionTitle}>Does this look right?</Text>
+            <>
               <Text style={s.body}>
-                Confirm to include this request in both balances. If something
-                is off, add a reason.
+                Confirm to include this request in both balances.
               </Text>
               {button("Confirm debt", () => void respond("accept"))}
-              <TextInput
-                placeholderTextColor={colors.placeholder}
-                selectionColor={colors.selection}
-                keyboardAppearance={scheme}
-                accessibilityLabel="Dispute reason"
-                value={reason}
-                onChangeText={setReason}
-                multiline
-                maxLength={1000}
-                placeholder="What needs correcting?"
-                style={s.input}
-              />
-              {button(
-                "Flag for resolution",
-                () => void respond("dispute"),
-                true,
-              )}
-            </View>
+              <Disclosure key={debt.id} title="Report a problem">
+                <TextInput
+                  placeholderTextColor={colors.placeholder}
+                  selectionColor={colors.selection}
+                  keyboardAppearance={scheme}
+                  accessibilityLabel="Dispute reason"
+                  value={reason}
+                  onChangeText={setReason}
+                  multiline
+                  maxLength={1000}
+                  placeholder="What needs correcting?"
+                  style={s.input}
+                />
+                <ContextAction
+                  title="Flag for resolution"
+                  onPress={() => void respond("dispute")}
+                  disabled={busy}
+                />
+              </Disclosure>
+            </>
           )}
-        <Text style={s.sectionTitle}>Shared history</Text>
-        {debt.history.map((event, index) => (
-          <View key={event.id ?? index} style={s.card}>
-            <Text style={s.cardTitle}>
-              {{
-                created: "Debt recorded",
-                accepted: "Confirmed by borrower",
-                disputed: "Flagged for resolution",
-              }[event.action || event.type || "created"] ?? "History recorded"}
-            </Text>
-            <Text style={s.small}>
-              {new Date(event.createdAt).toLocaleString()}
-            </Text>
-            {!!event.reason && <Text style={s.body}>{event.reason}</Text>}
-          </View>
-        ))}
+        <Disclosure
+          key={`history-${debt.id}`}
+          title="Shared history"
+          summary={`${debt.history.length} entries`}
+        >
+          {debt.history.map((event, index) => (
+            <View key={event.id ?? index} style={ui.history}>
+              <Text style={s.cardTitle}>
+                {{
+                  created: "Debt recorded",
+                  accepted: "Confirmed by borrower",
+                  disputed: "Flagged for resolution",
+                }[event.action || event.type || "created"] ??
+                  "History recorded"}
+              </Text>
+              <Text style={s.small}>
+                {new Date(event.createdAt).toLocaleString()}
+              </Text>
+              {!!event.reason && <Text style={s.body}>{event.reason}</Text>}
+            </View>
+          ))}
+        </Disclosure>
         {debt.status === "disputed" && (
           <Text style={s.body}>
             Talk together to resolve the difference. Editing, settling and
@@ -623,12 +666,12 @@ function DebtHome({
               detailPage(detail)
             ) : tab === "home" ? (
               <>
-                <Text style={s.eyebrow}>A LITTLE CLARITY, BETWEEN FRIENDS</Text>
-                <Text style={s.title}>Your shared overview</Text>
-                <Text style={s.body}>Clear records. Confirmed together.</Text>
+                <Text accessibilityRole="header" style={s.title}>
+                  Home
+                </Text>
                 <View style={s.balanceCard}>
                   <Text style={s.balanceSmall}>
-                    CONFIRMED BALANCE · {valuation.currency}
+                    Confirmed shared balance · {valuation.currency}
                   </Text>
                   <Text style={s.balanceAmount}>
                     {loaded ? totalAmount(total, "netMinor") : "—"}
@@ -641,128 +684,109 @@ function DebtHome({
                         : "Net amount to receive"}
                   </Text>
                   <View style={s.divider} />
-                  <Text style={s.balanceSmall}>Owed to you</Text>
-                  <Text style={s.balanceValue}>
-                    {loaded ? totalAmount(total, "receivableMinor") : "—"}
-                  </Text>
-                  <Text style={s.balanceSmall}>You owe</Text>
-                  <Text style={s.balanceValue}>
-                    {loaded ? totalAmount(total, "payableMinor") : "—"}
-                  </Text>
+                  <View style={ui.row}>
+                    <View style={{ flexGrow: 1 }}>
+                      <Text style={s.balanceSmall}>Owed to you</Text>
+                      <Text style={s.balanceValue}>
+                        {loaded ? totalAmount(total, "receivableMinor") : "—"}
+                      </Text>
+                    </View>
+                    <View style={{ flexGrow: 1 }}>
+                      <Text style={s.balanceSmall}>You owe</Text>
+                      <Text style={s.balanceValue}>
+                        {loaded ? totalAmount(total, "payableMinor") : "—"}
+                      </Text>
+                    </View>
+                  </View>
                   <Text style={s.balanceSmall}>
                     {total.missingCurrencies.length
                       ? incompleteLabel(total.missingCurrencies)
                       : "Confirmed debts · Estimated using saved rates"}
                   </Text>
                 </View>
-                {accountCurrency.unavailable && (
+                {!!accountCurrency.unavailable && (
                   <Text style={s.small} accessibilityRole="status">
                     {accountCurrency.unavailable}
                   </Text>
                 )}
-                {balances
-                  .filter(
-                    (b) =>
-                      b.currency !== valuation.currency &&
-                      (b.receivableMinor !== 0 || b.payableMinor !== 0),
-                  )
-                  .map((balance) => (
-                    <View key={balance.currency} style={s.card}>
-                      <Text style={s.cardTitle}>
-                        {balance.currency} · confirmed only
-                      </Text>
-                      <Text style={s.body}>
-                        Owed to you{" "}
-                        {money(balance.receivableMinor, balance.currency)}
-                      </Text>
-                      <Text style={s.body}>
-                        You owe {money(balance.payableMinor, balance.currency)}
-                      </Text>
-                    </View>
-                  ))}
-                <View style={s.card}>
-                  <Text style={s.sectionTitle}>Private vault balances</Text>
-                  <Text style={s.small}>
-                    Separate from confirmed shared debts. Includes archived
-                    unpaid events.
+                {originalBalances.length > 0 && (
+                  <Disclosure title="Shared balances by currency">
+                    {originalAmounts(originalBalances)}
+                  </Disclosure>
+                )}
+                <View style={s.rowBetween}>
+                  <Text
+                    accessibilityRole="header"
+                    style={[s.sectionTitle, { flexShrink: 1 }]}
+                  >
+                    Recent requests
                   </Text>
+                  <ContextAction
+                    title="Add debt"
+                    icon="add"
+                    onPress={() => startCreate()}
+                    disabled={busy || !me}
+                  />
+                </View>
+                {pending > 0 && (
+                  <View style={ui.list}>
+                    <NavigationRow
+                      title={`${pending} pending`}
+                      subtitle="Requests awaiting confirmation"
+                      onPress={() => showRequests("pending")}
+                    />
+                  </View>
+                )}
+                {rows(sorted.slice(0, 5))}
+                <ContextAction
+                  title="All requests"
+                  icon="arrow-forward"
+                  onPress={() => showRequests()}
+                />
+                <View style={s.rowBetween}>
+                  <Text
+                    accessibilityRole="header"
+                    style={[s.sectionTitle, { flexShrink: 1 }]}
+                  >
+                    Private vault balances
+                  </Text>
+                  <ContextAction
+                    title="Create vault"
+                    icon="add"
+                    onPress={() => {
+                      setVaultCreateRevision((value) => value + 1);
+                      navigate("vaults");
+                    }}
+                  />
+                </View>
+                <View style={s.card}>
+                  <Text style={s.small}>Includes archived unpaid events.</Text>
                   {vaultBalances === null ? (
                     <Text style={s.body}>
                       Private balances unavailable until loaded.
                     </Text>
                   ) : (
-                    <>
-                      <BalanceTotals
-                        totals={valuation.balances(vaultBalances)}
-                        accessibilityPrefix="Private vault"
-                      />
-                      {vaultBalances
-                        .filter(
-                          (balance) =>
-                            balance.currency !== valuation.currency &&
-                            (balance.receivableMinor !== 0 ||
-                              balance.payableMinor !== 0),
-                        )
-                        .map((balance) => (
-                          <View key={balance.currency}>
-                            <Text style={s.body}>
-                              Owed to you ·{" "}
-                              {money(balance.receivableMinor, balance.currency)}
-                            </Text>
-                            <Text style={s.body}>
-                              You owe ·{" "}
-                              {money(balance.payableMinor, balance.currency)}
-                            </Text>
-                          </View>
-                        ))}
-                    </>
+                    <BalanceTotals
+                      totals={valuation.balances(vaultBalances)}
+                      accessibilityPrefix="Private vault"
+                    />
                   )}
                   {!!vaultBalanceError && (
                     <Text accessibilityRole="alert" style={s.error}>
                       {vaultBalanceError}
                     </Text>
                   )}
-                  {button(
-                    "Refresh private balances",
-                    () => void loadVaultBalances(),
-                    true,
-                    false,
-                  )}
+                  <ContextAction
+                    title="Refresh private balances"
+                    icon="refresh"
+                    onPress={() => void loadVaultBalances()}
+                  />
                 </View>
-                <View style={s.shortcuts}>
-                  {button("Add debt", () => startCreate(), false, busy || !me)}
-                  {button(
-                    "Create vault",
-                    () => {
-                      setVaultCreateRevision((value) => value + 1);
-                      navigate("vaults");
-                    },
-                    true,
-                    false,
-                  )}
-                </View>
-                <View style={s.rowBetween}>
-                  <Text style={s.sectionTitle}>Recent requests</Text>
-                  <Text style={s.small}>{pending} pending</Text>
-                </View>
-                {rows(sorted.slice(0, 5))}
-                {button(
-                  "All requests",
-                  () => {
-                    setAllRequests(true);
-                    setPerson(null);
-                    setSavedId(null);
-                    setFilter("all");
-                    setDetails((current) => ({ ...current, people: null }));
-                    navigate("people");
-                  },
-                  true,
-                  false,
+                {privateOriginalBalances.length > 0 && (
+                  <Disclosure title="Private balances by currency">
+                    {originalAmounts(privateOriginalBalances)}
+                  </Disclosure>
                 )}
-                <Text style={s.small}>
-                  A shared record, not a payment service. Pending and disputed
-                  requests stay outside confirmed balances.
-                </Text>
               </>
             ) : tab === "people" ? (
               selectedSaved ? (
@@ -781,17 +805,17 @@ function DebtHome({
                 </SavedPersonDetails>
               ) : (
                 <>
-                  {(selected || allRequests) &&
-                    button(
-                      "‹ All people",
-                      () => {
+                  {(selected || allRequests) && (
+                    <ContextAction
+                      title="‹ All people"
+                      onPress={() => {
                         setPerson(null);
                         setAllRequests(false);
                         setDetail(null);
-                      },
-                      true,
-                      false,
-                    )}
+                        setFilter("all");
+                      }}
+                    />
+                  )}
                   {!selected && !allRequests && (
                     <>
                       <SavedPeopleList
@@ -831,20 +855,19 @@ function DebtHome({
                     </>
                   )}
                   {(selected || allRequests) && (
-                    <Text style={s.title}>
-                      {selected
-                        ? "Your shared records"
-                        : allRequests
-                          ? "All requests"
-                          : "People"}
+                    <Text accessibilityRole="header" style={s.title}>
+                      {selected ? selected.email : "All requests"}
                     </Text>
                   )}
-                  {selected && <Text style={s.body}>{selected.email}</Text>}
-                  <Text style={s.body}>
-                    Existing requests grouped by counterparty account or
-                    invitation email.
-                  </Text>
-                  {button("Add debt", () => startCreate(), false, busy || !me)}
+                  {selected && (
+                    <Text style={s.small}>Shared debt counterparty</Text>
+                  )}
+                  <ContextAction
+                    title={selected ? "Add debt for this person" : "Add debt"}
+                    icon="add"
+                    onPress={() => startCreate(selected?.email)}
+                    disabled={busy || !me}
+                  />
                   {filters()}
                   {selected ? (
                     <>
@@ -856,67 +879,40 @@ function DebtHome({
                           )}
                         />
                       </View>
-                      {confirmedPersonBalances(selected.debts, me?.id).map(
-                        (balance) => (
-                          <View key={balance.currency} style={s.card}>
-                            <Text style={s.label}>
-                              Confirmed only · {balance.currency}
-                            </Text>
-                            <Text style={s.body}>
-                              Owed to you{" "}
-                              {money(balance.receivableMinor, balance.currency)}
-                            </Text>
-                            <Text style={s.body}>
-                              You owe{" "}
-                              {money(balance.payableMinor, balance.currency)}
-                            </Text>
-                          </View>
-                        ),
-                      )}
+                      <Disclosure title="Confirmed balances by currency">
+                        {originalAmounts(
+                          confirmedPersonBalances(selected.debts, me?.id),
+                        )}
+                      </Disclosure>
                       {rows(filtered(selected.debts))}
                     </>
                   ) : allRequests ? (
                     rows(filtered(sorted))
                   ) : (
                     <>
-                      {[...groups.values()]
-                        .filter((group) => filtered(group.debts).length > 0)
-                        .map((group) => (
-                          <Pressable
-                            key={group.key}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Open person ${group.email}`}
-                            onPress={() => setPerson(group.key)}
-                            style={s.card}
-                          >
-                            <View style={s.rowBetween}>
-                              <Text style={[s.cardTitle, { flex: 1 }]}>
-                                {group.email}
-                              </Text>
-                              <Ionicons
-                                name="chevron-forward"
-                                size={18}
-                                color={colors.muted}
-                              />
-                            </View>
-                            <Text style={s.small}>
-                              {group.debts.length} request
-                              {group.debts.length === 1 ? "" : "s"} ·{" "}
-                              {
-                                group.debts.filter(
-                                  (d) => d.status === "pending",
-                                ).length
-                              }{" "}
-                              pending ·{" "}
-                              {
-                                group.debts.filter(
-                                  (d) => d.status === "disputed",
-                                ).length
-                              }{" "}
-                              need resolution
-                            </Text>
-                          </Pressable>
-                        ))}
+                      <View style={ui.list}>
+                        {[...groups.values()]
+                          .filter((group) => filtered(group.debts).length > 0)
+                          .map((group, index) => {
+                            const awaiting = group.debts.filter(
+                              (debt) => debt.status === "pending",
+                            ).length;
+                            const disputed = group.debts.filter(
+                              (debt) => debt.status === "disputed",
+                            ).length;
+                            return (
+                              <React.Fragment key={group.key}>
+                                {index > 0 && <View style={ui.line} />}
+                                <NavigationRow
+                                  title={group.email}
+                                  subtitle={`${group.debts.length} ${group.debts.length === 1 ? "request" : "requests"}${awaiting ? ` · ${awaiting} pending` : ""}${disputed ? ` · ${disputed} need resolution` : ""}`}
+                                  accessibilityLabel={`Open person ${group.email}`}
+                                  onPress={() => setPerson(group.key)}
+                                />
+                              </React.Fragment>
+                            );
+                          })}
+                      </View>
                       {loaded &&
                         ![...groups.values()].some(
                           (g) => filtered(g.debts).length,
@@ -929,12 +925,10 @@ function DebtHome({
                             </Text>
                           </View>
                         )}
-                      {button(
-                        "All requests",
-                        () => setAllRequests(true),
-                        true,
-                        false,
-                      )}
+                      <ContextAction
+                        title="All requests"
+                        onPress={() => showRequests()}
+                      />
                     </>
                   )}
                 </>
@@ -969,21 +963,20 @@ function DebtHome({
                   unavailable={accountCurrency.unavailable}
                   onRetry={() => void accountCurrency.reload()}
                 />
-                <View style={s.card}>
-                  <Text style={s.label}>
-                    {DEMO ? "Local demo" : "Account mode"}
-                  </Text>
-                  <Text style={s.body}>
-                    {DEMO
-                      ? "Fake identities and demo server data. Nothing here is a real account."
-                      : me?.email || "Connecting your account…"}
-                  </Text>
+                <Disclosure
+                  title={DEMO ? "Local demo" : "Account mode"}
+                  summary={
+                    DEMO
+                      ? "Demo identities"
+                      : me?.email || "Connecting your account…"
+                  }
+                >
                   <Text style={s.body}>
                     {DEMO
                       ? "Demo records may disappear when the local API restarts."
-                      : "Shared requests live on the configured API. Device-only records remain separate on this device and are not uploaded."}
+                      : "Shared requests are stored with your account. Device-only records stay on this device."}
                   </Text>
-                </View>
+                </Disclosure>
                 {DEMO && (
                   <View style={s.card}>
                     <Text style={s.label}>LOCAL DEMO · VIEW AS</Text>
@@ -1003,14 +996,22 @@ function DebtHome({
                     ))}
                   </View>
                 )}
-                {onExit && button("Mode selection", onExit, true, false)}
-                {!DEMO &&
-                  signOut &&
-                  button("Sign out", () => void signOut(), true, false)}
-                <Text style={s.small}>
-                  A shared record, not a payment service. No email or push
-                  invitations are sent by this pilot.
-                </Text>
+                {(onExit || (!DEMO && signOut)) && (
+                  <View style={ui.list}>
+                    {onExit && (
+                      <NavigationRow title="Mode selection" onPress={onExit} />
+                    )}
+                    {!DEMO && signOut && (
+                      <>
+                        {onExit && <View style={ui.line} />}
+                        <NavigationRow
+                          title="Sign out"
+                          onPress={() => void signOut()}
+                        />
+                      </>
+                    )}
+                  </View>
+                )}
               </>
             )}
           </ScrollView>
@@ -1051,10 +1052,10 @@ function DebtHome({
                 </Pressable>
               </View>
               <Text style={s.body}>
-                Record money you lent. The other person must confirm before it
-                counts toward balances.
+                The borrower must confirm before this debt counts toward
+                balances.
               </Text>
-              <Text style={s.label}>Who owes you?</Text>
+              <Text style={s.label}>Borrower email</Text>
               <TextInput
                 placeholderTextColor={colors.placeholder}
                 selectionColor={colors.selection}
@@ -1086,7 +1087,7 @@ function DebtHome({
                 placeholder="0"
                 style={s.input}
               />
-              <Text style={s.label}>What was it for?</Text>
+              <Text style={s.label}>Description</Text>
               <TextInput
                 placeholderTextColor={colors.placeholder}
                 selectionColor={colors.selection}
@@ -1132,12 +1133,6 @@ function createStyles(colors: ThemeColors) {
       letterSpacing: -1,
       color: colors.ink,
     },
-    eyebrow: {
-      fontSize: 10,
-      fontWeight: "700",
-      letterSpacing: 1.2,
-      color: colors.accent,
-    },
     sectionTitle: { fontSize: 20, fontWeight: "600", color: colors.ink },
     cardTitle: { fontSize: 15, fontWeight: "600", color: colors.ink },
     body: { fontSize: 15, lineHeight: 22, color: colors.muted },
@@ -1151,28 +1146,17 @@ function createStyles(colors: ThemeColors) {
       borderColor: colors.line,
       gap: 12,
     },
-    debt: {
-      padding: 17,
-      borderRadius: 17,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.line,
-      gap: 9,
-      minHeight: 80,
-    },
     rowBetween: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
       gap: 10,
     },
-    amount: { fontSize: 19, fontWeight: "600", color: colors.ink },
-    status: { fontSize: 12, fontWeight: "600", color: colors.accent },
     balanceCard: {
       backgroundColor: colors.balance,
-      padding: 22,
-      borderRadius: 22,
-      gap: 10,
+      padding: 16,
+      borderRadius: 16,
+      gap: 7,
     },
     balanceAmount: { fontSize: 32, fontWeight: "600", color: colors.onBalance },
     balanceValue: { fontSize: 23, fontWeight: "600", color: colors.onBalance },
@@ -1197,7 +1181,6 @@ function createStyles(colors: ThemeColors) {
     buttonText: { fontSize: 14, fontWeight: "600", color: colors.onAction },
     secondary: { backgroundColor: colors.pale },
     disabled: { opacity: 0.5 },
-    shortcuts: { gap: 10 },
     filters: { gap: 8 },
     filter: {
       minHeight: 44,

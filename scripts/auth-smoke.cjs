@@ -226,11 +226,14 @@ const session = (email) => ({
   await expect(button("‹ All people")).toHaveCount(0);
   await button("Open person sam@example.com").click();
   await button("Open debt: Question this taxi").click();
+  await button("Report a problem").click();
   await page
     .getByLabel("Dispute reason", { exact: true })
     .fill("We already split this.");
   await button("Flag for resolution").click();
   await page.getByText("Needs resolution", { exact: true }).waitFor();
+  await button("Shared history").click();
+  await page.getByText("We already split this.", { exact: true }).waitFor();
   await tab("Home");
   await button("‹ Back").click();
   await button("All requests").click();
@@ -252,9 +255,7 @@ const session = (email) => ({
   await tab("Settings");
   await button("Mode selection").click();
   await button("Use offline — free").click();
-  await page
-    .getByText("Good times. Clear balances.", { exact: true })
-    .waitFor();
+  await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
   assert.equal(
     await page.getByText("Alice private debt", { exact: true }).count(),
     0,

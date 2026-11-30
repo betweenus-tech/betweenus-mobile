@@ -114,6 +114,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await button("Use full remaining · USD 25.00").click();
   await button("Save payment").click();
   await page.getByText("Owed to you · USD 540.00", { exact: true }).waitFor();
+  await button("Payment history · Player 1").click();
   await button("Undo payment").last().click();
   await page.getByText("Owed to you · USD 565.00", { exact: true }).waitFor();
   await button("Record payment · Player 1").click();
@@ -121,6 +122,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await button("Save payment").click();
   await page.getByText("Owed to you · USD 540.00", { exact: true }).waitFor();
   await button("‹ Back to vault").click();
+  await button("Vault settings").click();
   await button("Archive vault").click();
   await button("Reactivate vault").waitFor();
   await button("‹ Back to Vaults").click();
@@ -140,6 +142,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   );
   await button("Archived vaults").click();
   await page.getByText("Friday football", { exact: true }).click();
+  await button("Vault settings").click();
   await button("Reactivate vault").click();
   await button("Add event expense").click();
   await page.getByLabel("Event title", { exact: true }).fill("Next week");
@@ -158,6 +161,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await button("I borrowed money").click();
   await page.getByLabel("Person's name", { exact: true }).fill("Sam");
   await page.getByLabel("Amount · USD", { exact: true }).fill("120.50");
+  await button("Date and note").click();
   await page
     .getByLabel("Note · optional", { exact: true })
     .fill("A little help");
@@ -187,6 +191,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
       return window.__restoreStorageSetItem.call(this, key, value);
     };
   });
+  await button("Repayment history").click();
   await button("Undo payment").click();
   await page
     .getByText(/Not saved:.*Your last saved records are unchanged/)

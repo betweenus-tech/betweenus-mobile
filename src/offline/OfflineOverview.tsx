@@ -1,10 +1,10 @@
 import React from "react";
-import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Text, View } from "react-native";
 import type { Ledger, LocalRecord, Vault } from "./model";
 import { recordBalanceRows, vaultBalanceRows } from "./model";
 import type { createValuation } from "../currency/model";
 import { incompleteLabel, totalAmount } from "../currency/Amounts";
-import { Button, useUi } from "./ui";
+import { ContextAction, useUi } from "./ui";
 export default function OfflineOverview({
   ledger,
   valuation,
@@ -33,37 +33,27 @@ export default function OfflineOverview({
     ...recordBalanceRows(ledger.records),
     ...vaultBalanceRows(ledger.vaults),
   ]);
-  const narrow = useWindowDimensions().width < 360;
   return (
     <>
-      <View style={{ gap: 7 }}>
-        <Text style={s.eyebrow}>YOUR DAY, A LITTLE CLEARER</Text>
-        <Text style={s.title}>Good times. Clear balances.</Text>
-      </View>
+      <Text accessibilityRole="header" style={s.title}>
+        Home
+      </Text>
       <View
         style={[
           s.card,
           {
             backgroundColor: c.balance,
             borderColor: c.balance,
-            padding: 22,
-            gap: 18,
+            padding: 16,
+            gap: 10,
           },
         ]}
       >
         <Text style={[s.tag, { color: c.onBalanceMuted }]}>
           REMAINING ON YOUR RECORDS
         </Text>
-        <View
-          style={[
-            s.rowBetween,
-            {
-              alignItems: "flex-start",
-              flexDirection: narrow ? "column" : "row",
-            },
-          ]}
-        >
-          <View style={{ gap: 8, flex: 1 }}>
+        <View style={[s.row, { alignItems: "flex-start" }]}>
+          <View style={{ gap: 3, flexGrow: 1 }}>
             <Text style={{ color: c.onBalanceMuted, fontSize: 12 }}>
               Owed to you
             </Text>
@@ -74,7 +64,7 @@ export default function OfflineOverview({
               {ready ? totalAmount(balance, "receivableMinor") : "—"}
             </Text>
           </View>
-          <View style={{ gap: 8, flex: 1 }}>
+          <View style={{ gap: 3, flexGrow: 1 }}>
             <Text style={{ color: c.onBalanceMuted, fontSize: 12 }}>
               You owe
             </Text>
@@ -91,53 +81,66 @@ export default function OfflineOverview({
             : "Estimated using saved rates · Includes archived vaults"}
         </Text>
       </View>
-      <View style={s.row}>
-        <View style={{ flex: 1 }}>
-          <Button
-            title="+ Add debt"
-            disabled={!ready || busy}
-            onPress={onAddDebt}
-          />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button
-            title="Create vault"
-            secondary
-            disabled={!ready || busy}
-            onPress={onCreateVault}
-          />
-        </View>
-      </View>
       <View style={s.rowBetween}>
-        <Text style={s.section}>Recent records</Text>
-        <Pressable accessibilityRole="button" onPress={onPeople}>
-          <Text style={s.link}>All people</Text>
-        </Pressable>
+        <Text accessibilityRole="header" style={[s.section, { flexShrink: 1 }]}>
+          Recent records
+        </Text>
+        <ContextAction
+          title="+ Add debt"
+          disabled={!ready || busy}
+          onPress={onAddDebt}
+        />
       </View>
-      {ledger.records.slice(0, 3).map(recordRow)}
-      {!ledger.records.length && (
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Remember the little loans</Text>
-          <Text style={s.body}>
-            Add money you lent or borrowed. A name is all you need.
-          </Text>
+      {ledger.records.length > 0 ? (
+        <View style={s.list}>
+          {ledger.records.slice(0, 3).map((record, index) => (
+            <React.Fragment key={record.id}>
+              {index > 0 && <View style={s.line} />}
+              {recordRow(record)}
+            </React.Fragment>
+          ))}
+        </View>
+      ) : (
+        <Text style={s.body}>
+          No personal records yet. Add money you lent or borrowed.
+        </Text>
+      )}
+      <ContextAction
+        title="All people"
+        icon="arrow-forward"
+        onPress={onPeople}
+      />
+      <View style={s.rowBetween}>
+        <Text accessibilityRole="header" style={[s.section, { flexShrink: 1 }]}>
+          Your vaults
+        </Text>
+        <ContextAction
+          title="Create vault"
+          icon="add"
+          disabled={!ready || busy}
+          onPress={onCreateVault}
+        />
+      </View>
+      {ledger.vaults.some((vault) => !vault.archived) && (
+        <View style={s.list}>
+          {ledger.vaults
+            .filter((vault) => !vault.archived)
+            .slice(0, 2)
+            .map((vault, index) => (
+              <React.Fragment key={vault.id}>
+                {index > 0 && <View style={s.line} />}
+                {vaultRow(vault)}
+              </React.Fragment>
+            ))}
         </View>
       )}
-      <View style={s.rowBetween}>
-        <Text style={s.section}>Your vaults</Text>
-        <Pressable accessibilityRole="button" onPress={onVaults}>
-          <Text style={s.link}>View all vaults</Text>
-        </Pressable>
-      </View>
-      {ledger.vaults
-        .filter((v) => !v.archived)
-        .slice(0, 2)
-        .map(vaultRow)}
+      <ContextAction
+        title="View all vaults"
+        icon="arrow-forward"
+        onPress={onVaults}
+      />
       {!ledger.vaults.some((v) => !v.archived) && (
-        <Text style={s.body}>
-          Trips, games, and shared moments. Create a vault to keep each event
-          together.
-        </Text>
+        <Text style={s.body}>No active vaults yet.</Text>
       )}
     </>
   );

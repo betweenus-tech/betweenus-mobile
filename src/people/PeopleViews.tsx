@@ -1,7 +1,6 @@
 import React from "react";
-import { Pressable, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { Button, useUi } from "../offline/ui";
+import { Text, View } from "react-native";
+import { ContextAction, NavigationRow, useUi } from "../offline/ui";
 import type { SavedPerson } from "./model";
 export function SavedPeopleList({
   people,
@@ -14,43 +13,47 @@ export function SavedPeopleList({
   onSelect: (id: string) => void;
   disabled?: boolean;
 }) {
-  const { c, s } = useUi();
+  const { s } = useUi();
   return (
     <>
+      <Text accessibilityRole="header" style={s.title}>
+        People
+      </Text>
       <View style={s.rowBetween}>
-        <View>
-          <Text style={s.title}>People</Text>
-          <Text style={s.small}>People you choose to keep here.</Text>
-        </View>
+        <Text accessibilityRole="header" style={s.section}>
+          Saved people
+        </Text>
+        <ContextAction
+          title="+ Add person"
+          onPress={onAdd}
+          disabled={disabled}
+        />
       </View>
-      <Button title="+ Add person" onPress={onAdd} disabled={disabled} />
-      <Text style={s.tag}>SAVED PEOPLE · {people.length}</Text>
-      {people.map((person) => (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Open saved person ${person.name}${person.email ? `, ${person.email}` : person.phone ? `, ${person.phone}` : ""}`}
-          key={person.id}
-          onPress={() => onSelect(person.id)}
-          style={s.card}
-        >
-          <View style={s.rowBetween}>
-            <Text style={[s.cardTitle, { flex: 1 }]}>{person.name}</Text>
-            <Ionicons name="chevron-forward" size={18} color={c.muted} />
-          </View>
-          <Text style={s.small}>
-            {person.email || person.phone || "Custom details"} ·{" "}
-            {person.source === "contact" ? "Selected contact" : "Custom person"}
-          </Text>
-        </Pressable>
-      ))}
-      {!people.length && (
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Start with someone you know</Text>
-          <Text style={s.body}>
-            Save a name, or choose a phone contact. No invitations, verified
-            identity or automatic uploads.
-          </Text>
+      {people.length ? (
+        <View style={s.list}>
+          {people.map((person, index) => (
+            <React.Fragment key={person.id}>
+              {index > 0 && <View style={s.line} />}
+              <NavigationRow
+                title={person.name}
+                subtitle={
+                  person.email ||
+                  person.phone ||
+                  (person.source === "contact"
+                    ? "Selected contact"
+                    : "Custom person")
+                }
+                accessibilityLabel={`Open saved person ${person.name}${person.email ? `, ${person.email}` : person.phone ? `, ${person.phone}` : ""}`}
+                onPress={() => onSelect(person.id)}
+              />
+            </React.Fragment>
+          ))}
         </View>
+      ) : (
+        <Text style={s.body}>
+          Save a name or choose a phone contact. Saving a person doesn’t send an
+          invitation.
+        </Text>
       )}
     </>
   );
@@ -69,11 +72,11 @@ export function SavedPersonDetails({
   const { s } = useUi();
   return (
     <>
-      <Pressable accessibilityRole="button" onPress={onBack}>
-        <Text style={s.link}>‹ Back to People</Text>
-      </Pressable>
-      <Text style={s.title}>{person.name}</Text>
-      <View style={s.card}>
+      <ContextAction title="‹ Back to People" onPress={onBack} />
+      <Text accessibilityRole="header" style={s.title}>
+        {person.name}
+      </Text>
+      <View style={{ gap: 4 }}>
         <Text style={s.tag}>
           {person.source === "contact" ? "SELECTED CONTACT" : "CUSTOM PERSON"}
         </Text>
@@ -92,7 +95,11 @@ export function SavedPersonDetails({
           person.
         </Text>
       </View>
-      <Button title="Add debt for this person" onPress={onDebt} />
+      <ContextAction
+        title="Add debt for this person"
+        icon="add"
+        onPress={onDebt}
+      />
       {children}
     </>
   );
