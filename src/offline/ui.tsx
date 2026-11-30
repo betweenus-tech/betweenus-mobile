@@ -65,7 +65,7 @@ export function ContextAction({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled }}
       onPress={onPress}
       disabled={disabled}
@@ -75,7 +75,7 @@ export function ContextAction({
         disabled && { opacity: 0.5 },
       ]}
     >
-      {icon && <Ionicons name={icon} size={18} color={color} />}
+      {icon && <Ionicons aria-hidden name={icon} size={18} color={color} />}
       <Text style={[s.label, { color, flexShrink: 1 }]}>{title}</Text>
     </Pressable>
   );
@@ -115,7 +115,7 @@ export function NavigationRow({
         disabled && { opacity: 0.5 },
       ]}
     >
-      {icon && <Ionicons name={icon} color={c.accent} size={20} />}
+      {icon && <Ionicons aria-hidden name={icon} color={c.accent} size={20} />}
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <Text numberOfLines={2} style={s.cardTitle}>
           {title}
@@ -135,7 +135,7 @@ export function NavigationRow({
           )}
         </View>
       )}
-      <Ionicons name="chevron-forward" color={c.muted} size={16} />
+      <Ionicons aria-hidden name="chevron-forward" color={c.muted} size={16} />
     </Pressable>
   );
 }
@@ -171,6 +171,7 @@ export function Disclosure({
           {summary && <Text style={s.small}>{summary}</Text>}
         </View>
         <Ionicons
+          aria-hidden
           name={expanded ? "chevron-up" : "chevron-down"}
           color={c.muted}
           size={16}
