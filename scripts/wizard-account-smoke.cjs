@@ -482,11 +482,9 @@ const money = (value) =>
   await b("Back to vault").click();
   await b(/^Open event Manual sides,/).click();
   await b("Retry payment").click();
-  await page
-    .getByText(
-      "Participant 1 · Share AED 40.00 · Remaining AED 0.00 · Paid in full",
-    )
-    .waitFor();
+  await expect(
+    page.getByText("Share AED 40.00 · Paid in full", { exact: true }),
+  ).toBeVisible();
   assert.deepEqual(nonces.payment.slice(countBefore), [
     nonces.payment[countBefore],
     nonces.payment[countBefore],
