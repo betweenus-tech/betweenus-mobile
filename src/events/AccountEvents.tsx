@@ -724,7 +724,9 @@ export default function AccountEvents(props: AccountEventsProps) {
         <>
           <View style={[s.row, { justifyContent: "space-between" }]}>
             <Text accessibilityRole="header" style={s.section}>
-              Event expenses
+              {loading && !events.length
+                ? "Events"
+                : `Events · ${events.length}`}
             </Text>
             {!vault.archived && (
               <ContextAction

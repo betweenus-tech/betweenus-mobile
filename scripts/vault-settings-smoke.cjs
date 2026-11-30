@@ -235,6 +235,9 @@ async function run() {
     await tab("Vaults");
     await button("Open Weekend away").click();
     await expect(text("Outstanding balances")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Events · 1" }),
+    ).toBeVisible();
     await expect(button("Manage members")).toHaveCount(0);
     await button(/^Vault members/).click();
     await expect(button("Manage members")).toBeVisible();
