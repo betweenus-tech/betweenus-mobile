@@ -9,7 +9,10 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
     args: ["--no-sandbox"],
     headless: true,
   });
-  const page = await browser.newPage({ viewport: { width, height: 932 } });
+  const page = await browser.newPage({
+    viewport: { width, height: 932 },
+    colorScheme: process.env.OFFLINE_TEST_SCHEME === "dark" ? "dark" : "light",
+  });
   const external = [],
     failedResponses = [],
     errors = [];
@@ -291,7 +294,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   assert.deepEqual(failedResponses, []);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS offline four tabs: football split/payments/undo, archive balances, multiple events, name grouping/directions, People and Vaults root taps and detail back, mode/reload persistence, failed-write retry, 320/430 no overflow, no external requests.",
+    "PASS offline four tabs: football split/payments/undo, archive balances, multiple events, name grouping/directions, People and Vaults root taps and detail back, mode/reload persistence, failed-write retry, 500-character note at 320/390, 320/430 no overflow, no external requests.",
   );
   await browser.close();
 })().catch((e) => {

@@ -185,6 +185,7 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await b("Use full remaining · AED 20.00").click();
   await b("Save payment").click();
   await page.getByText("Owed to you · AED 60.00", { exact: true }).waitFor();
+  await b("Payment history · Player 1").click();
   await b("Undo payment").last().click();
   await page.getByText("Owed to you · AED 80.00", { exact: true }).waitFor();
   await b("‹ Back to vault").click();
@@ -221,13 +222,15 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await page
     .getByText("Share AED 2.15 · Paid in full", { exact: true })
     .waitFor();
+  await b("Payment history · Player 1").click();
   await b("Undo payment").click();
   await page.getByText("Owed to you · AED 30.00", { exact: true }).waitFor();
   await expect(paid).toBeVisible();
   await page.reload();
   await tab("Vaults");
   await page.getByText("Weekly team", { exact: true }).click();
-  await page.getByText("Event expenses · 3", { exact: true }).waitFor();
+  await page.getByText("Events · 3", { exact: true }).waitFor();
+  await b("Vault settings").click();
   await b("Archive vault").click();
   await tab("Settings");
   await b("Main currency, USD US Dollar").click();

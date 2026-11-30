@@ -162,6 +162,7 @@ async function main() {
     await button("Close details").click();
     await tab("Vaults");
     await page.getByText("Training", { exact: true }).click();
+    await page.getByRole("button", { name: /^Vault members ·/ }).click();
     await button("Manage members").click();
     await expect(sheet).toBeVisible();
     await screenshot("offline-roster-dark-320");
