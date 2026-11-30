@@ -170,15 +170,19 @@ export default function AuthGate({
             />
           ) : (
             <View style={styles.card}>
-              <Text style={styles.brand}>BetweenUs</Text>
-              <Text style={styles.title}>
+              <Text style={styles.brand}>Account mode</Text>
+              <Text accessibilityRole="header" style={styles.title}>
                 {supabase
-                  ? "A little clarity starts here."
+                  ? sent
+                    ? "Verify your email"
+                    : "Sign in to BetweenUs"
                   : "Sign-in needs configuration"}
               </Text>
               <Text style={styles.text}>
                 {supabase
-                  ? "Sign in with a code sent to your email. No password to remember."
+                  ? sent
+                    ? "Enter the code sent to your email."
+                    : "We’ll email you a sign-in code."
                   : "Set the public Supabase project URL and publishable key, then rebuild the app. Account sign-in is unavailable until this project is connected."}
               </Text>
               {supabase && (
@@ -198,10 +202,6 @@ export default function AuthGate({
                   />
                   {sent && (
                     <>
-                      <Text style={styles.text}>
-                        Check your email for a numeric code. Delivery may take a
-                        moment.
-                      </Text>
                       <TextInput
                         placeholderTextColor={colors.placeholder}
                         selectionColor={colors.selection}
@@ -218,6 +218,7 @@ export default function AuthGate({
                     </>
                   )}
                   <Pressable
+                    accessibilityRole="button"
                     disabled={busy}
                     style={styles.button}
                     onPress={() => void submit(sent)}
@@ -258,7 +259,6 @@ export default function AuthGate({
                   {error}
                 </Text>
               )}
-              <Text style={styles.text}>A shared record, built on trust.</Text>
             </View>
           )}
         </ScrollView>

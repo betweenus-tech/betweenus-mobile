@@ -109,6 +109,7 @@ const offlineURL = process.env.PEOPLE_OFFLINE_URL || "http://localhost:8095",
     "Sam",
   );
   await page.getByLabel("Amount · USD", { exact: true }).fill("10");
+  await button("Date and note").click();
   await page
     .getByLabel("Note · optional", { exact: true })
     .fill("Explicitly linked loan");

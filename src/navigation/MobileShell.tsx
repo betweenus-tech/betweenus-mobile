@@ -49,7 +49,7 @@ export default function MobileShell({
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
         <View style={styles.brand}>
-          <BrandMark size={32} />
+          <BrandMark size={27} />
           <Text style={styles.brandText}>BetweenUs</Text>
         </View>
         <Text style={styles.mode}>{mode}</Text>
@@ -95,7 +95,7 @@ function createStyles(colors: ThemeColors) {
       maxWidth: 760,
       alignSelf: "center",
       paddingHorizontal: 20,
-      paddingVertical: 12,
+      paddingVertical: 8,
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
@@ -103,7 +103,7 @@ function createStyles(colors: ThemeColors) {
     },
     brand: { flexDirection: "row", alignItems: "center", gap: 9 },
     brandText: {
-      fontSize: 22,
+      fontSize: 19,
       fontWeight: "700",
       letterSpacing: -0.8,
       color: colors.ink,

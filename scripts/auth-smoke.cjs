@@ -41,7 +41,13 @@ const session = (email) => ({
     args: ["--no-sandbox"],
     headless: true,
   });
-  const page = await browser.newPage({ viewport: { width: 430, height: 932 } });
+  const page = await browser.newPage({
+    viewport: {
+      width: Number(process.env.AUTH_TEST_WIDTH || 430),
+      height: 932,
+    },
+    colorScheme: process.env.AUTH_TEST_SCHEME === "dark" ? "dark" : "light",
+  });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let otpRequests = 0,
@@ -71,7 +77,18 @@ const session = (email) => ({
           ? "disputed"
           : "pending",
     createdAt: "2026-01-02",
-    history: [],
+    history:
+      kind === "accept" && accepted
+        ? [{ action: "accepted", createdAt: "2026-01-03" }]
+        : kind === "dispute" && disputed
+          ? [
+              {
+                action: "disputed",
+                createdAt: "2026-01-03",
+                reason: "We already split this.",
+              },
+            ]
+          : [],
   });
   await page.route(`${authOrigin}/auth/v1/**`, async (route) => {
     const req = route.request(),
@@ -207,6 +224,13 @@ const session = (email) => ({
     );
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.getByText("2 pending", { exact: true }).click();
+  await expect(page.getByRole("tab", { name: "People" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(button("Open debt: Confirm this lunch")).toBeVisible();
+  await expect(button("Open debt: Alice private debt")).toHaveCount(0);
   await tab("People");
   await button("Open person carol@example.com").click();
   await button("Open debt: Confirm this lunch").click();
@@ -226,11 +250,14 @@ const session = (email) => ({
   await expect(button("‹ All people")).toHaveCount(0);
   await button("Open person sam@example.com").click();
   await button("Open debt: Question this taxi").click();
+  await button("Report a problem").click();
   await page
     .getByLabel("Dispute reason", { exact: true })
     .fill("We already split this.");
   await button("Flag for resolution").click();
   await page.getByText("Needs resolution", { exact: true }).waitFor();
+  await button("Shared history").click();
+  await page.getByText("We already split this.", { exact: true }).waitFor();
   await tab("Home");
   await button("‹ Back").click();
   await button("All requests").click();
@@ -252,9 +279,7 @@ const session = (email) => ({
   await tab("Settings");
   await button("Mode selection").click();
   await button("Use offline — free").click();
-  await page
-    .getByText("Good times. Clear balances.", { exact: true })
-    .waitFor();
+  await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
   assert.equal(
     await page.getByText("Alice private debt", { exact: true }).count(),
     0,
@@ -394,7 +419,7 @@ const session = (email) => ({
     fullPage: true,
   });
   console.log(
-    "PASS mocked account tabs: wrong OTP, accepted/disputed actions, People and Vaults root taps, explicit all-requests navigation, honest vaults, persistence/refresh, failed sign-out and stale-account isolation. No real emails sent.",
+    "PASS mocked account tabs: wrong OTP, pending shortcut, accepted/disputed actions and history, People and Vaults root taps, explicit all-requests navigation, honest vaults, persistence/refresh, failed sign-out and stale-account isolation. No real emails sent.",
   );
   await browser.close();
 })().catch((e) => {

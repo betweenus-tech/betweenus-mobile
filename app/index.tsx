@@ -1,17 +1,11 @@
 import React, { lazy, Suspense, useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DEMO } from "../src/api";
 import OfflineHome from "../src/offline/OfflineHome";
 import BrandMark from "../src/BrandMark";
-import { Button, useUi } from "../src/offline/ui";
+import { NavigationRow, useUi } from "../src/offline/ui";
 // Account code (and Supabase session restoration) is loaded only by explicit choice.
 const SharedHome = lazy(() => import("../src/SharedHome"));
 const MODE_KEY = "betweenus.mode.v1";
@@ -82,52 +76,38 @@ export default function Home() {
           <BrandMark size={45} />
           <Text style={s.brand}>BetweenUs</Text>
         </View>
-        <View style={{ gap: 15, marginVertical: 16 }}>
-          <Text style={s.eyebrow}>A LITTLE CLARITY, BETWEEN FRIENDS</Text>
-          <Text style={s.title}>
-            Keep the good times.{"\n"}Keep things clear.
+        <View style={{ gap: 6 }}>
+          <Text accessibilityRole="header" style={s.title}>
+            Choose how to use BetweenUs
           </Text>
           <Text style={s.body}>
-            Money lent, shared games, trips together. A simple place to remember
-            who owes what.
+            Offline and account records are kept separately.
           </Text>
         </View>
-        <View style={s.card}>
-          <Text style={s.tag}>YOURS, ON THIS DEVICE</Text>
-          <Text style={s.section}>Start with offline mode</Text>
-          <Text style={s.body}>
-            Free personal records and shared-expense vaults. No account, email,
-            or internet needed.
-          </Text>
-          <Button
+        <View style={s.list}>
+          <NavigationRow
+            icon="phone-portrait-outline"
             title="Use offline — free"
+            accessibilityLabel="Use offline — free"
+            accessibilityHint="Records stay on this device. No account or internet needed."
+            subtitle="Records stay on this device. No account or internet needed."
             onPress={() => void choose("offline")}
           />
-          <Text style={s.small}>
-            Records stay on this device. BetweenUs does not upload or send them
-            to anyone.
-          </Text>
-        </View>
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Want shared account records?</Text>
-          <Text style={s.body}>
-            Use email sign-in for the existing confirmation flow. Requires an
-            internet connection and a configured service.
-          </Text>
-          <Button
+          <View style={s.line} />
+          <NavigationRow
+            icon="people-outline"
             title="Use account mode"
-            secondary
+            accessibilityLabel="Use account mode"
+            accessibilityHint="Share debt requests for confirmation. Requires email sign-in and internet."
+            subtitle="Share debt requests for confirmation. Requires email sign-in and internet."
             onPress={() => void choose("account")}
           />
-          <Text style={s.small}>
-            Offline records stay separate. No subscription or payment is
-            collected in this app.
-          </Text>
         </View>
-        {!!error && <Text style={s.error}>{error}</Text>}
-        <Text style={[s.small, { textAlign: "center" }]}>
-          Built on trust. A record, not a payment service.
-        </Text>
+        {!!error && (
+          <Text accessibilityRole="alert" style={s.error}>
+            {error}
+          </Text>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

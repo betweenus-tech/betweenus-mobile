@@ -9,7 +9,10 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
     args: ["--no-sandbox"],
     headless: true,
   });
-  const page = await browser.newPage({ viewport: { width, height: 932 } });
+  const page = await browser.newPage({
+    viewport: { width, height: 932 },
+    colorScheme: process.env.OFFLINE_TEST_SCHEME === "dark" ? "dark" : "light",
+  });
   const external = [],
     failedResponses = [],
     errors = [];
@@ -62,6 +65,20 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
     );
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
+  const pitchRow = page.getByRole("button").filter({
+    has: page.getByText("Pitch booking", { exact: true }),
+  });
+  const expectPitchBalance = async (amount) => {
+    await expect(
+      pitchRow.getByText("Original expense · USD 630.00", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      pitchRow.getByText(`Owed to you · USD ${amount}`, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      pitchRow.getByText("You owe · USD 0.00", { exact: true }),
+    ).toBeVisible();
+  };
   await page.goto(origin);
   await button("Use offline — free").click();
   for (const name of ["Home", "People", "Vaults", "Settings"]) {
@@ -103,6 +120,22 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await expect(button("‹ Back to vault")).toHaveCount(0);
   await page.getByText("Friday football", { exact: true }).click();
   await page.getByText("Pitch booking", { exact: true }).click();
+  await button("‹ Back to vault").click();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 932 });
+    await expectPitchBalance("585.00");
+    const row = await pitchRow.boundingBox();
+    assert.ok(
+      row && row.height <= 132,
+      `Event summary remains compact at ${width}px`,
+    );
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  }
+  await pitchRow.click();
   await button("Record payment · Player 1").click();
   await page.getByLabel("Payment amount · USD", { exact: true }).fill("46");
   await button("Save payment").click();
@@ -110,17 +143,31 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await page.getByLabel("Payment amount · USD", { exact: true }).fill("20");
   await button("Save payment").click();
   await page.getByText("Owed to you · USD 565.00", { exact: true }).waitFor();
-  await button("Record payment · Player 1").click();
-  await button("Use full remaining · USD 25.00").click();
-  await button("Save payment").click();
-  await page.getByText("Owed to you · USD 540.00", { exact: true }).waitFor();
-  await button("Undo payment").last().click();
-  await page.getByText("Owed to you · USD 565.00", { exact: true }).waitFor();
+  await button("‹ Back to vault").click();
+  await expectPitchBalance("565.00");
+  await pitchRow.click();
   await button("Record payment · Player 1").click();
   await button("Use full remaining · USD 25.00").click();
   await button("Save payment").click();
   await page.getByText("Owed to you · USD 540.00", { exact: true }).waitFor();
   await button("‹ Back to vault").click();
+  await expectPitchBalance("540.00");
+  await pitchRow.click();
+  await button("Payment history · Player 1").click();
+  await button("Undo payment").last().click();
+  await page.getByText("Owed to you · USD 565.00", { exact: true }).waitFor();
+  await button("‹ Back to vault").click();
+  await expectPitchBalance("565.00");
+  await pitchRow.click();
+  await button("Record payment · Player 1").click();
+  await button("Use full remaining · USD 25.00").click();
+  await button("Save payment").click();
+  await page.getByText("Owed to you · USD 540.00", { exact: true }).waitFor();
+  await page.reload();
+  await tab("Vaults");
+  await page.getByText("Friday football", { exact: true }).click();
+  await expectPitchBalance("540.00");
+  await button("Vault settings").click();
   await button("Archive vault").click();
   await button("Reactivate vault").waitFor();
   await button("‹ Back to Vaults").click();
@@ -140,6 +187,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   );
   await button("Archived vaults").click();
   await page.getByText("Friday football", { exact: true }).click();
+  await button("Vault settings").click();
   await button("Reactivate vault").click();
   await button("Add event expense").click();
   await page.getByLabel("Event title", { exact: true }).fill("Next week");
@@ -152,18 +200,19 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await button("Save event").click();
   await page.getByText("Owed to you · USD 65.00", { exact: true }).waitFor();
   await button("‹ Back to vault").click();
-  await page.getByText("Event expenses · 2", { exact: true }).waitFor();
+  await page.getByText("Events · 2", { exact: true }).waitFor();
   await tab("Home");
   await button("+ Add debt").click();
   await button("I borrowed money").click();
   await page.getByLabel("Person's name", { exact: true }).fill("Sam");
   await page.getByLabel("Amount · USD", { exact: true }).fill("120.50");
+  await button("Date and note").click();
   await page
     .getByLabel("Note · optional", { exact: true })
     .fill("A little help");
   await button("Save personal record").click();
   await tab("People");
-  await page.getByText("Sam", { exact: true }).click();
+  await page.getByRole("button", { name: /^Sam ·? ?(?:1 record)/i }).click();
   await page.getByText("You owe · USD 120.50", { exact: true }).waitFor();
   await page.getByText("A little help", { exact: true }).click();
   await button("Record repayment").click();
@@ -173,11 +222,11 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await tab("Settings");
   await tab("People");
   await expect(button("Record repayment")).toHaveCount(0);
-  await page.getByText("Sam", { exact: true }).click();
+  await page.getByRole("button", { name: /^Sam ·? ?(?:1 record)/i }).click();
   await page.getByText("A little help", { exact: true }).click();
   await tab("People");
   await expect(button("‹ Back to person")).toHaveCount(0);
-  await page.getByText("Sam", { exact: true }).click();
+  await page.getByRole("button", { name: /^Sam ·? ?(?:1 record)/i }).click();
   await page.getByText("A little help", { exact: true }).click();
   await page.evaluate(() => {
     window.__restoreStorageSetItem = Storage.prototype.setItem;
@@ -187,6 +236,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
       return window.__restoreStorageSetItem.call(this, key, value);
     };
   });
+  await button("Repayment history").click();
   await button("Undo payment").click();
   await page
     .getByText(/Not saved:.*Your last saved records are unchanged/)
@@ -255,11 +305,38 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await tab("People");
   await page.getByText("sam", { exact: true }).click();
   await page.getByText("Personal records · 2", { exact: true }).waitFor();
+  await tab("Home");
+  await button("+ Add debt").click();
+  await page
+    .getByLabel("Person's name", { exact: true })
+    .fill("Long note test");
+  await page.getByLabel("Amount · USD", { exact: true }).fill("1");
+  await button("Date and note").click();
+  const longNote = "x".repeat(500);
+  await page.getByLabel("Note · optional", { exact: true }).fill(longNote);
+  await button("Save personal record").click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  const longNoteRow = page.getByRole("button", { name: /^Long note test/ });
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 932 });
+    const row = await longNoteRow.boundingBox();
+    assert.ok(
+      row && row.height <= 110,
+      `Long note remains one preview line at ${width}px`,
+    );
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  }
+  await longNoteRow.click();
+  await expect(page.getByText(longNote, { exact: true })).toBeVisible();
   assert.deepEqual(external, []);
   assert.deepEqual(failedResponses, []);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS offline four tabs: football split/payments/undo, archive balances, multiple events, name grouping/directions, People and Vaults root taps and detail back, mode/reload persistence, failed-write retry, 320/430 no overflow, no external requests.",
+    "PASS offline four tabs: football split/payment/undo summaries, archive balances, multiple events, name grouping/directions, People and Vaults root taps and detail back, mode/reload persistence, failed-write retry, 500-character note at 320/390, 320/430 no overflow, no external requests.",
   );
   await browser.close();
 })().catch((e) => {

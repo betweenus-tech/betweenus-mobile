@@ -102,6 +102,7 @@ const event = {
   await b("Save vault").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.getByText("Vault members · 3", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /^Vault members ·/ }).click();
   await b("Manage members").click();
   await check(0).click();
   await b("Save members").click();
@@ -125,7 +126,8 @@ const event = {
   }
   await tab("Vaults");
   await page.getByText("Legacy cup", { exact: true }).click();
-  await page.getByText(/This earlier vault has no configured roster/).waitFor();
+  await page.getByRole("button", { name: /^Vault members ·/ }).click();
+  await page.getByText(/This earlier vault has no roster/).waitFor();
   await b("Manage members").click();
   await check(0).click();
   await page.evaluate(() => {
@@ -404,7 +406,9 @@ const event = {
       user: { ...session.user, id: otherOwner, email: "other@example.com" },
     },
   );
-  await expect(account.getByText("Your shared overview")).toBeVisible();
+  await expect(
+    account.getByRole("heading", { name: "Home", exact: true }),
+  ).toBeVisible();
   await at("Vaults");
   const emptyVaults = account.getByText(/No vaults yet/);
   await expect(emptyVaults).toBeVisible();

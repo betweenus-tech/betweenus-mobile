@@ -17,7 +17,7 @@ const assert = require("node:assert/strict");
     await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
     await page.getByRole("tab", { name: "Home", exact: true }).click();
   };
-  await page.getByText("Your shared overview", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
   await page.getByText("Add debt", { exact: true }).click();
   const description = `Browser dinner ${Date.now()}`;
   await page
@@ -33,6 +33,9 @@ const assert = require("node:assert/strict");
   await persona("John · borrower");
   await page.getByText(description, { exact: true }).click();
   await page.getByText("Confirm debt", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Shared history", exact: true })
+    .click();
   await page.getByText("Confirmed by borrower", { exact: true }).waitFor();
   await persona("Alex · lender");
   await page.getByText(description, { exact: true }).waitFor();
@@ -64,9 +67,15 @@ const assert = require("node:assert/strict");
   await persona("John · borrower");
   await page.getByText(disputedDescription, { exact: true }).click();
   await page
+    .getByRole("button", { name: "Report a problem", exact: true })
+    .click();
+  await page
     .getByLabel("Dispute reason", { exact: true })
     .fill("We split this equally; please check the amount.");
   await page.getByText("Flag for resolution", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Shared history", exact: true })
+    .click();
   await page.getByText("Flagged for resolution", { exact: true }).waitFor();
   await page.getByRole("tab", { name: "Settings", exact: true }).click();
   await page
@@ -75,9 +84,7 @@ const assert = require("node:assert/strict");
   await page
     .getByRole("button", { name: "Use offline — free", exact: true })
     .click();
-  await page
-    .getByText("Good times. Clear balances.", { exact: true })
-    .waitFor();
+  await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "PASS: browser create AED 500, borrower confirmation, lender overview, second debt dispute, no page errors. Screenshot /tmp/betweenus-mobile-overview.png",

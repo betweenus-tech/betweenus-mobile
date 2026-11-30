@@ -180,11 +180,16 @@ async function offline(browser) {
   await select("Vault currency", "JPY");
   await page.getByRole("checkbox", { name: /^Pat/ }).click();
   await button("Save vault").click();
-  await expect(page.getByText("Vault currency · JPY")).toBeVisible();
+  await expect(
+    page.getByText("Temporary · JPY", { exact: true }),
+  ).toBeVisible();
+  await button("Vault settings").click();
   await button("Change vault currency").click();
   await select("Vault currency", "BHD");
   await button("Save currency").click();
-  await expect(page.getByText("Vault currency · BHD")).toBeVisible();
+  await expect(
+    page.getByText("Temporary · BHD", { exact: true }),
+  ).toBeVisible();
   await button("Add event expense").click();
   await field("Event title").fill("Dessert");
   await field("Total amount (BHD)").fill("1.001");
@@ -193,6 +198,7 @@ async function offline(browser) {
   await button("Save event").click();
   await expect(page.getByText("Owed to you · BHD 0.500")).toBeVisible();
   await button("‹ Back to vault").click();
+  await button("Vault settings").click();
   await expect(button("Change vault currency")).toHaveCount(0);
   await page.reload();
   await expect(page.getByLabel("Offline receivable")).toHaveText(
