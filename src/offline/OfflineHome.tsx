@@ -670,7 +670,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                 accessibilityRole="header"
                 style={[s.section, { flexShrink: 1 }]}
               >
-                Event expenses · {vault.events.length}
+                Events · {vault.events.length}
               </Text>
               {!vault.archived && (
                 <ContextAction

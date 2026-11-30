@@ -155,7 +155,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await button("Save event").click();
   await page.getByText("Owed to you · USD 65.00", { exact: true }).waitFor();
   await button("‹ Back to vault").click();
-  await page.getByText("Event expenses · 2", { exact: true }).waitFor();
+  await page.getByText("Events · 2", { exact: true }).waitFor();
   await tab("Home");
   await button("+ Add debt").click();
   await button("I borrowed money").click();
