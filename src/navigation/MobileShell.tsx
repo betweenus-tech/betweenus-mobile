@@ -1,7 +1,7 @@
 import { palettes, type ThemeColors } from "../appearance/colors";
 import { useAppearance } from "../appearance/AppearanceProvider";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import BrandMark from "../BrandMark";
@@ -56,7 +56,7 @@ export default function MobileShell({
       </View>
       <View style={styles.content}>{children}</View>
       <SafeAreaView
-        edges={["bottom"]}
+        edges={{ bottom: Platform.OS === "ios" ? "maximum" : "additive" }}
         style={styles.nav}
         accessibilityRole="tablist"
       >
@@ -134,7 +134,7 @@ function createStyles(colors: ThemeColors) {
     },
     tab: {
       flex: 1,
-      minHeight: 58,
+      minHeight: Platform.OS === "ios" ? 48 : 58,
       alignItems: "center",
       justifyContent: "center",
       gap: 3,
