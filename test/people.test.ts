@@ -12,6 +12,7 @@ import {
   personRequest,
   type SavedPerson,
 } from "../src/people/model";
+import { matchingSavedPeople } from "../src/people/contactMatches";
 import { savedPersonRecords } from "../src/people/records";
 const person = (id: string): SavedPerson => ({
   id,
@@ -161,5 +162,57 @@ test("unsupported or malformed saved People never become an empty ledger", () =>
         people: [{ ...person("one"), phone: 55 }],
       }),
     /Invalid/,
+  );
+});
+
+test("any selected phone or email can match and a person appears only once", () => {
+  const phoneMatch = { ...person("phone"), phone: "+971 50\u0085123 4567" };
+  const emailMatch = { ...person("email"), email: " SAM@EXAMPLE.COM " };
+  const bothMatch = { ...phoneMatch, id: "both", email: emailMatch.email };
+  const unmatched = {
+    ...person("same-name"),
+    phone: "+971501234568",
+    email: "another@example.com",
+  };
+  const contact = {
+    name: "Sam",
+    phones: ["555000", "+971501234567"],
+    emails: ["other@example.com", "sam@example.com"],
+  };
+
+  const matches = matchingSavedPeople(contact, [
+    phoneMatch,
+    unmatched,
+    emailMatch,
+    bothMatch,
+  ]);
+  assert.deepEqual(
+    matches.map(({ id }) => id),
+    ["phone", "email", "both"],
+  );
+  assert.equal(matches[0], phoneMatch);
+  assert.equal(matches[1], emailMatch);
+  assert.equal(matches[2], bothMatch);
+});
+
+test("directory scope and contact information determine matches, independent of name", () => {
+  const contact = {
+    name: "Sam",
+    phones: [" +1\u0085234\t567 "],
+    emails: [" SAM@example.COM "],
+  };
+  const offline = [
+    { ...person("device"), name: "Different name", phone: "+1234567" },
+  ];
+  const account = [{ ...person("account"), email: "sam@example.com" }];
+  const otherAccount = [{ ...person("other"), phone: "+1234-567" }];
+  assert.deepEqual(matchingSavedPeople(contact, offline), offline);
+  assert.deepEqual(matchingSavedPeople(contact, account), account);
+  assert.deepEqual(matchingSavedPeople(contact, otherAccount), []);
+  assert.deepEqual(
+    matchingSavedPeople({ ...contact, phones: [" "], emails: [" "] }, [
+      person("blank"),
+    ]),
+    [],
   );
 });

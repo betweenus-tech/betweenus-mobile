@@ -1,3 +1,4 @@
+import type { ContactDirectoryStatus } from "../people/PersonEditor";
 import { amountInput, LEGACY_CURRENCY, type Currency } from "../currency/model";
 import React, { useEffect, useRef, useState } from "react";
 import { BackHandler, Text, View } from "react-native";
@@ -38,6 +39,7 @@ export type AccountEventsProps = {
     currency?: Currency;
   };
   people: SavedPerson[];
+  contactDirectoryStatus?: ContactDirectoryStatus;
   onPersonCreated: (person: SavedPerson) => void;
   selectedEventId: string | null;
   onSelectEvent: (id: string | null) => void;
@@ -820,6 +822,7 @@ export default function AccountEvents(props: AccountEventsProps) {
         currency={vaultCurrency}
         rosterIds={vault.memberIds}
         people={allPeople}
+        contactDirectoryStatus={props.contactDirectoryStatus}
         onClose={() => {
           if (!busy) setWizard(false);
         }}

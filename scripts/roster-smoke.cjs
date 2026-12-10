@@ -1,7 +1,13 @@
 const { chromium, expect } = require("@playwright/test");
 const assert = require("node:assert/strict");
+const path = require("node:path");
+const {
+  queueContacts,
+  serveContactPickerFixture,
+} = require("./contact-picker-fixture.cjs");
 const offlineURL = process.env.ROSTER_OFFLINE_URL || "http://localhost:8097";
 const accountURL = process.env.ROSTER_ACCOUNT_URL || "http://localhost:8098";
+const screenshots = process.env.ROSTER_SCREENSHOTS || "/tmp";
 const stamp = "2026-11-20T12:00:00Z";
 const owner = "11111111-1111-4111-8111-111111111111";
 const otherOwner = "22222222-2222-4222-8222-222222222222";
@@ -43,6 +49,41 @@ async function expectPage(page, title) {
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
+async function useReplacementMatch(page, button) {
+  await queueContacts(
+    page,
+    { name: "First contact", emails: [saved[0].email], phones: [] },
+    { name: "Second contact", emails: [saved[1].email], phones: [] },
+  );
+  await button("Add a person").click();
+  await button("Choose phone contact").click();
+  const first = button(`Use saved person, Sam, ${saved[0].email}`);
+  const second = button(`Use saved person, Sam, ${saved[1].email}`);
+  await expect(first).toBeVisible();
+  await button("Choose another contact").click();
+  await expect(second).toBeVisible();
+  await expect(first).toHaveCount(0);
+  await expect(button("Save person")).toHaveCount(0);
+  await second.click();
+}
+
+async function checkEventContact(page, button) {
+  await button("Add event expense").click();
+  await page.getByLabel("Event title", { exact: true }).fill("Contact fixture");
+  await page.getByLabel(/^Total amount/).fill("20");
+  await button("Next").click();
+  const first = page.getByRole("checkbox", { name: /person0@example.com/ });
+  if (await first.isChecked()) await first.click();
+  await useReplacementMatch(page, button);
+  await expect(first).not.toBeChecked();
+  const second = page.getByRole("checkbox", {
+    name: new RegExp(saved[1].email),
+  });
+  if (!(await second.isVisible())) await button(/^Saved People/).click();
+  await expect(second).toBeChecked();
+  await page.getByLabel("Close details", { exact: true }).click();
+}
+
 async function checkDraftBack(page, button, vaultTitle) {
   await expectPage(page, "Manage members");
   const vaultTab = page.getByRole("tab", { name: "Vaults", exact: true });
@@ -81,6 +122,10 @@ async function checkDraftBack(page, button, vaultTitle) {
     new URL(route.request().url()).origin === new URL(offlineURL).origin
       ? route.continue()
       : (external.push(route.request().url()), route.abort()),
+  );
+  await page.route(
+    new URL("/**/__common-*.js", offlineURL).href,
+    serveContactPickerFixture,
   );
   await page.addInitScript(
     (data) => {
@@ -152,7 +197,7 @@ async function checkDraftBack(page, button, vaultTitle) {
       ),
     );
     await page.screenshot({
-      path: `/tmp/betweenus-roster-offline-${width}.png`,
+      path: path.join(screenshots, `betweenus-roster-offline-${width}.png`),
       fullPage: false,
     });
   }
@@ -221,6 +266,18 @@ async function checkDraftBack(page, button, vaultTitle) {
     disk.vaults.find((v) => v.title === "Friday football").memberIds.length,
     2,
   );
+  await b("Manage members").click();
+  const pageFirst = page.getByRole("checkbox", { name: /person0@example.com/ });
+  await expect(pageFirst).toBeChecked();
+  await pageFirst.click();
+  await useReplacementMatch(page, b);
+  await expectPage(page, "Manage members");
+  await expect(pageFirst).not.toBeChecked();
+  await expect(
+    page.getByRole("checkbox", { name: /person1@example.com/ }),
+  ).toBeChecked();
+  await b("Back to vault").click();
+  await checkEventContact(page, b);
   assert.deepEqual(external, []);
   const account = await browser.newPage({
     viewport: { width: 430, height: 932 },
@@ -374,6 +431,10 @@ async function checkDraftBack(page, button, vaultTitle) {
     }
     throw Error("Unexpected API " + path);
   });
+  await account.route(
+    new URL("/**/__common-*.js", accountURL).href,
+    serveContactPickerFixture,
+  );
   const ab = (name) => account.getByRole("button", { name, exact: true }),
     at = async (name) => {
       await account.getByRole("dialog").waitFor({ state: "hidden" });
@@ -479,8 +540,23 @@ async function checkDraftBack(page, button, vaultTitle) {
   assert.equal(personWrites, 2);
   assert.ok(vaults[0].memberIds.includes(createdPeople[0].id));
   assert.ok(!vaults[0].memberIds.includes(saved[1].id));
+  await ab("Manage members").click();
+  const accountFirst = account.getByRole("checkbox", {
+    name: /person0@example.com/,
+  });
+  await expect(accountFirst).toBeChecked();
+  await accountFirst.click();
+  await useReplacementMatch(account, ab);
+  await expectPage(account, "Manage members");
+  await expect(accountFirst).not.toBeChecked();
+  await expect(
+    account.getByRole("checkbox", { name: /person1@example.com/ }),
+  ).toBeChecked();
+  await ab("Back to vault").click();
+  await checkEventContact(account, ab);
+  assert.equal(personWrites, 2);
   await account.screenshot({
-    path: "/tmp/betweenus-roster-account.png",
+    path: path.join(screenshots, "betweenus-roster-account.png"),
     fullPage: false,
   });
   await delayRead("Reload vault");
@@ -523,7 +599,7 @@ async function checkDraftBack(page, button, vaultTitle) {
   await expect(ab("Open Account football")).toHaveCount(0);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS roster offline/account: duplicate-name IDs, creation sheets, non-modal member/person pages, draft Back and person save/retry, create/remove/reload, legacy snapshots, failed local write retry, same-owner refresh draft, partial API failure/idempotent retry, delayed reads after create/save, root/Back navigation and owner switch, 320/430 widths. No real APIs/contacts.",
+    "PASS roster offline/account: duplicate-name IDs, creation sheets, non-modal member/person pages, draft Back and person save/retry, create/remove/reload, legacy snapshots, nested contact replacements, failed local write retry, same-owner refresh draft, partial API failure/idempotent retry, delayed reads after create/save, root/Back navigation and owner switch, 320/430 widths. No real APIs/contacts.",
   );
   await browser.close();
 })().catch((e) => {
