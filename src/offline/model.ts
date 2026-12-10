@@ -29,6 +29,7 @@ export type LocalRecord = {
   payments: Payment[];
   currency?: Currency;
   personId?: string;
+  formerPersonId?: string;
 };
 export type Event = {
   id: string;
@@ -363,6 +364,15 @@ export function validateLedger(value: unknown): Ledger {
       (typeof r.personId !== "string" || !personIds.has(r.personId))
     )
       throw new Error("Saved person link is invalid.");
+    if (
+      r.formerPersonId !== undefined &&
+      (typeof r.formerPersonId !== "string" ||
+        !r.formerPersonId ||
+        r.formerPersonId.length > 200 ||
+        r.personId !== undefined ||
+        personIds.has(r.formerPersonId))
+    )
+      throw new Error("Former saved person link is invalid.");
     if (
       !["lent", "borrowed"].includes(r.direction) ||
       typeof r.note !== "string" ||

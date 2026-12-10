@@ -332,11 +332,64 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   }
   await longNoteRow.click();
   await expect(page.getByText(longNote, { exact: true })).toBeVisible();
+  await tab("People");
+  await button("Open saved person Player 13").click();
+  await expect(button("Delete person")).toBeDisabled();
+  await expect(page.getByText(/including in archived vaults/)).toBeVisible();
+  await button("‹ Back to People").click();
+  await button("+ Add person").click();
+  await page
+    .getByLabel("Person name", { exact: true })
+    .fill("Unused saved person");
+  await button("Save person").click();
+  const unused = button("Open saved person Unused saved person");
+  await expect(
+    page.getByRole("heading", { name: "Unused saved person" }),
+  ).toBeVisible();
+  await button("Delete person").click();
+  const confirmation = page.getByRole("dialog").filter({
+    has: page.getByRole("heading", { name: "Delete saved person?" }),
+  });
+  await confirmation
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Unused saved person" }),
+  ).toBeVisible();
+  await button("Delete person").click();
+  await page.evaluate(() => {
+    window.__restoreStorageSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "betweenus.offline-ledger.v1")
+        throw new DOMException("Device full", "QuotaExceededError");
+      return window.__restoreStorageSetItem.call(this, key, value);
+    };
+  });
+  const confirmDelete = confirmation.getByRole("button", {
+    name: "Delete person",
+    exact: true,
+  });
+  await confirmDelete.click();
+  await expect(confirmation.getByRole("alert")).toContainText("Device full");
+  await page.evaluate(() => {
+    Storage.prototype.setItem = window.__restoreStorageSetItem;
+  });
+  await confirmDelete.click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Saved people" }),
+  ).toBeVisible();
+  await expect(unused).toHaveCount(0);
+  await page.reload();
+  await tab("People");
+  await expect(unused).toHaveCount(0);
+  await expect(button("Open saved person Player 13")).toBeVisible();
   assert.deepEqual(external, []);
   assert.deepEqual(failedResponses, []);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS offline four tabs: football split/payment/undo summaries, archive balances, multiple events, name grouping/directions, People and Vaults root taps and detail back, mode/reload persistence, failed-write retry, 500-character note at 320/390, 320/430 no overflow, no external requests.",
+    "PASS offline four tabs: football split/payment/undo summaries, archive balances, multiple events, name grouping/directions, People and Vaults root taps and detail back, mode/reload persistence, failed-write retry, saved-person deletion confirmation/cancel/reopen, 500-character note at 320/390, 320/430 no overflow, no external requests.",
   );
   await browser.close();
 })().catch((e) => {
