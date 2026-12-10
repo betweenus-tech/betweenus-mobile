@@ -235,6 +235,36 @@ export function Choice({
     </Pressable>
   );
 }
+export function DetailPage({
+  title,
+  backLabel,
+  onBack,
+  busy,
+  children,
+}: {
+  title: string;
+  backLabel: string;
+  onBack: () => void;
+  busy: boolean;
+  children: React.ReactNode;
+}) {
+  const { s } = useUi();
+  return (
+    <View style={{ gap: 18 }}>
+      <ContextAction
+        title={backLabel}
+        icon="chevron-back"
+        disabled={busy}
+        onPress={onBack}
+      />
+      <Text accessibilityRole="header" style={s.title}>
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
 export function Sheet({
   visible,
   title,

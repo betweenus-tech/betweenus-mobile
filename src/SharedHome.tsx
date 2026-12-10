@@ -138,6 +138,7 @@ function DebtHome({
   const [loaded, setLoaded] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [tab, setTab] = useState<Tab>("home");
+  const [vaultMemberPageActive, setVaultMemberPageActive] = useState(false);
   const [vaultRootRevision, setVaultRootRevision] = useState(0);
   const [vaultCreateRevision, setVaultCreateRevision] = useState(0);
   const [details, setDetails] = useState<{
@@ -382,6 +383,7 @@ function DebtHome({
     setError("");
   }
   function back() {
+    if (tab === "vaults" && vaultMemberPageActive) return false;
     if (detail) {
       setDetail(null);
       setReason("");
@@ -410,7 +412,7 @@ function DebtHome({
       back,
     );
     return () => subscription.remove();
-  }, [tab, detail, person, allRequests, savedId]);
+  }, [tab, detail, person, allRequests, savedId, vaultMemberPageActive]);
   function button(
     title: string,
     action: () => void,
@@ -626,6 +628,7 @@ function DebtHome({
         tab={tab}
         onTabChange={selectTab}
         mode={DEMO ? "LOCAL DEMO" : "ACCOUNT"}
+        tabsDisabled={vaultMemberPageActive}
       >
         <KeyboardAvoidingView
           style={{ flex: 1 }}
@@ -946,6 +949,7 @@ function DebtHome({
                       : [...previous, person],
                   )
                 }
+                onMemberPageActive={setVaultMemberPageActive}
                 rootRevision={vaultRootRevision}
                 createRevision={vaultCreateRevision}
                 onLedgerChanged={() => void loadVaultBalances()}

@@ -14,6 +14,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -49,6 +51,7 @@ import {
   Button,
   Choice,
   ContextAction,
+  DetailPage,
   Disclosure,
   Field,
   NavigationRow,
@@ -229,6 +232,10 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
       "hardwareBackPress",
       () => {
         if (busy) return true;
+        if (form === "roster") {
+          close();
+          return true;
+        }
         if (form || personEditor) return false;
         const parent = backPath(path);
         if (parent) {
@@ -479,19 +486,19 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     : event && person
       ? eventRemaining(event, person.id)
       : 0;
-  const sheetTitle = form
-    ? {
-        record: "Add a personal record",
-        vault: "Create a vault",
-        vaultCurrency: "Change vault currency",
-        roster: "Manage vault members",
-        payment: "Record a payment",
-      }[form]
-    : event
-      ? "Event details"
-      : vault
-        ? "Vault details"
-        : "Personal record";
+  const sheetTitle =
+    form && form !== "roster"
+      ? {
+          record: "Add a personal record",
+          vault: "Create a vault",
+          vaultCurrency: "Change vault currency",
+          payment: "Record a payment",
+        }[form]
+      : event
+        ? "Event details"
+        : vault
+          ? "Vault details"
+          : "Personal record";
   function recordRow(r: LocalRecord) {
     const currency = r.currency ?? LEGACY_CURRENCY;
     const due = remaining(r.amountMinor, r.payments);
@@ -557,6 +564,35 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
       />
     );
   }
+  const managing = form === "roster";
+  const memberPicker = (
+    <MemberPicker
+      people={savedPeople}
+      selectedIds={memberIds}
+      onChange={setMemberIds}
+      disabled={busy}
+      onAddPerson={() => {
+        setError("");
+        setPersonForRoster(true);
+        setPersonEditor(true);
+      }}
+    />
+  );
+  const addPersonEditor = (
+    <PersonEditor
+      visible={personEditor}
+      backLabel={managing ? "Back to manage members" : undefined}
+      onClose={managing ? close : () => setPersonEditor(false)}
+      onSave={addPerson}
+      note={
+        personForRoster
+          ? "Saving this person keeps them in People even if you cancel the vault form."
+          : undefined
+      }
+      busy={busy}
+      error={error}
+    />
+  );
   const hasDetails = !!record || !!vault;
   return (
     <MobileShell
@@ -572,9 +608,11 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         setTab(next);
       }}
       mode="OFFLINE · FREE"
+      tabsDisabled={managing}
     >
       <ScrollView
         ref={listRef}
+        style={managing && { display: "none" }}
         key={`${tab}:${recordId || vaultId || path.personKey || ""}:${eventId || ""}`}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={s.page}
@@ -647,7 +685,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             </Disclosure>
           </>
         )}
-        {!form && vault && !event && (
+        {(!form || managing) && vault && !event && (
           <>
             <Text accessibilityRole="header" style={s.title}>
               {vault.title}
@@ -1149,20 +1187,45 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           error={error}
         />
       )}
-      <PersonEditor
-        visible={personEditor}
-        onClose={() => setPersonEditor(false)}
-        onSave={addPerson}
-        note={
-          personForRoster
-            ? "Saving this person keeps them in People even if you cancel the vault form."
-            : undefined
-        }
-        busy={busy}
-        error={error}
-      />
+      {managing ? (
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <ScrollView
+            key={personEditor ? "person" : "members"}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={s.page}
+          >
+            {personEditor ? (
+              addPersonEditor
+            ) : (
+              <DetailPage
+                title="Manage members"
+                backLabel="Back to vault"
+                onBack={close}
+                busy={busy}
+              >
+                {memberPicker}
+                {!!error && (
+                  <Text accessibilityRole="alert" style={s.error}>
+                    {error}
+                  </Text>
+                )}
+                <Button
+                  title={busy ? "Saving members…" : "Save members"}
+                  disabled={busy}
+                  onPress={() => void submit()}
+                />
+              </DetailPage>
+            )}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      ) : (
+        addPersonEditor
+      )}
       <Sheet
-        visible={!!form && !personEditor}
+        visible={!!form && !managing && !personEditor}
         title={sheetTitle}
         onClose={close}
       >
@@ -1260,23 +1323,14 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             disabled={busy}
           />
         )}
-        {(form === "vault" || form === "roster") && (
+        {form === "vault" && (
           <>
             <Text style={s.body}>
               Choose a reusable candidate roster. Events can include only some
               members, or other saved people. Saving a new person keeps them in
               People even if you cancel this vault form.
             </Text>
-            <MemberPicker
-              people={savedPeople}
-              selectedIds={memberIds}
-              onChange={setMemberIds}
-              disabled={busy}
-              onAddPerson={() => {
-                setPersonForRoster(true);
-                setPersonEditor(true);
-              }}
-            />
+            {memberPicker}
           </>
         )}
         {form === "payment" && (
@@ -1317,11 +1371,9 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                   ? "Save payment"
                   : form === "vaultCurrency"
                     ? "Save currency"
-                    : form === "roster"
-                      ? "Save members"
-                      : form === "vault"
-                        ? "Save vault"
-                        : "Save personal record"
+                    : form === "vault"
+                      ? "Save vault"
+                      : "Save personal record"
             }
             disabled={busy}
             onPress={() => void submit()}
