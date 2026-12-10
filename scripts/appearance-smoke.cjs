@@ -147,13 +147,44 @@ async function main() {
         animations: "disabled",
       });
     }
+    async function bottomTabs(mode, theme) {
+      const tablist = page.getByRole("tablist");
+      const color = theme === "dark" ? "rgb(20, 34, 28)" : "rgb(253, 254, 251)";
+      await expect(tablist).toHaveCSS("padding-bottom", "4px");
+      await expect(tablist).toHaveCSS("background-color", color);
+      for (const name of ["Home", "People", "Vaults", "Settings"]) {
+        await tab(name);
+        await expect(
+          tablist.getByRole("tab", { name, selected: true }),
+        ).toBeVisible();
+        const { barBottom, buttonBottom, viewportBottom } =
+          await tablist.evaluate((bar) => ({
+            barBottom: bar.getBoundingClientRect().bottom,
+            buttonBottom: bar
+              .querySelector('[aria-selected="true"]')
+              .getBoundingClientRect().bottom,
+            viewportBottom: window.innerHeight,
+          }));
+        assert.equal(
+          barBottom,
+          viewportBottom,
+          `${mode} ${theme} ${name} bar edge`,
+        );
+        assert.equal(
+          viewportBottom - buttonBottom,
+          4,
+          `${mode} ${theme} ${name} tab clearance`,
+        );
+        if (name === "People") await screenshot(`${mode}-tabs-${theme}`);
+      }
+    }
 
     await page.goto(url);
     await expect(button("Use offline — free")).toBeVisible();
     await scheme("dark");
     await screenshot("selector-dark-320");
     await button("Use offline — free").click();
-    await tab("Settings");
+    await bottomTabs("offline", "dark");
     await button("Appearance").click();
     await selected("System");
     await tab("People");
@@ -217,6 +248,8 @@ async function main() {
     await scheme("light");
     await screenshot("offline-settings-light-320");
     assert.equal(await stored(appearanceKey), "light");
+    await bottomTabs("offline", "light");
+    await button("Appearance").click();
 
     await page.evaluate((key) => {
       const setItem = Storage.prototype.setItem;
@@ -267,8 +300,7 @@ async function main() {
     await selected("System");
     await scheme("dark");
     await screenshot("account-settings-dark-430");
-    await tab("People");
-    await tab("Vaults");
+    await bottomTabs("account", "dark");
     await tab("Home");
     await button("Add debt").click();
     await field("Borrower email").fill("friend@example.com");
@@ -286,6 +318,7 @@ async function main() {
     await appearance("Light").click();
     await scheme("light");
     await screenshot("account-settings-light-430");
+    await bottomTabs("account", "light");
     assert.equal(await stored(authKey), savedAuth);
     assert.equal(await stored(ledgerKey), savedLedger);
     await page.evaluate(

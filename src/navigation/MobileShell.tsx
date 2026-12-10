@@ -46,7 +46,7 @@ export default function MobileShell({
   const { scheme, colors } = useAppearance();
   const styles = stylesByScheme[scheme];
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView edges={["top", "left", "right"]} style={styles.safe}>
       <View style={styles.header}>
         <View style={styles.brand}>
           <BrandMark size={27} />
@@ -55,7 +55,11 @@ export default function MobileShell({
         <Text style={styles.mode}>{mode}</Text>
       </View>
       <View style={styles.content}>{children}</View>
-      <View style={styles.nav} accessibilityRole="tablist">
+      <SafeAreaView
+        edges={["bottom"]}
+        style={styles.nav}
+        accessibilityRole="tablist"
+      >
         {tabs.map((item) => (
           <Pressable
             key={item.key}
@@ -83,7 +87,7 @@ export default function MobileShell({
             </Text>
           </Pressable>
         ))}
-      </View>
+      </SafeAreaView>
     </SafeAreaView>
   );
 }
