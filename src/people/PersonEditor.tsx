@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { Button, Choice, DetailPage, Field, Sheet, useUi } from "../offline/ui";
+import { Button, DetailPage, Field, Sheet, useUi } from "../offline/ui";
 import { choosePhoneContact, type PhoneContact } from "./phoneContacts";
 import { matchingSavedPeople } from "./contactMatches";
 import {
@@ -76,8 +76,8 @@ export default function PersonEditor({
       setContact(result.contact);
       setAddSeparately(false);
       setName(result.contact.name);
-      setEmail("");
-      setPhone("");
+      setEmail(result.contact.emails[0] ?? "");
+      setPhone(result.contact.phones[0] ?? "");
       setSource("contact");
       return;
     }
@@ -206,8 +206,8 @@ export default function PersonEditor({
         <>
           {contact && !message && (
             <Text accessibilityRole="status" style={s.body}>
-              Review this contact. Choose only the optional details you want to
-              save.
+              Review this contact. Edit or clear the optional details before
+              saving.
             </Text>
           )}
           <Field
@@ -216,58 +216,51 @@ export default function PersonEditor({
             onChangeText={setName}
             maxLength={100}
           />
-          {contact ? (
+          <Field
+            label="Email · optional"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            maxLength={254}
+          />
+          {contact && contact.emails.length > 1 && (
             <>
-              <Text style={s.label}>Email to save · optional</Text>
+              <Text style={s.label}>Contact email addresses</Text>
               <View style={s.row}>
-                <Choice
-                  title="No email"
-                  active={!email}
-                  onPress={() => setEmail("")}
-                />
                 {contact.emails.map((item) => (
-                  <Choice
+                  <Button
                     key={item}
-                    title={item}
-                    active={email === item}
+                    title={`Use ${item}`}
+                    secondary
+                    disabled={selecting || busy}
                     onPress={() => setEmail(item)}
                   />
                 ))}
               </View>
-              <Text style={s.label}>Phone to save · optional</Text>
+            </>
+          )}
+          <Field
+            label="Phone · optional"
+            value={phone}
+            onChangeText={setPhone}
+            keyboardType="phone-pad"
+            maxLength={40}
+          />
+          {contact && contact.phones.length > 1 && (
+            <>
+              <Text style={s.label}>Contact phone numbers</Text>
               <View style={s.row}>
-                <Choice
-                  title="No phone"
-                  active={!phone}
-                  onPress={() => setPhone("")}
-                />
                 {contact.phones.map((item) => (
-                  <Choice
+                  <Button
                     key={item}
-                    title={item}
-                    active={phone === item}
+                    title={`Use ${item}`}
+                    secondary
+                    disabled={selecting || busy}
                     onPress={() => setPhone(item)}
                   />
                 ))}
               </View>
-            </>
-          ) : (
-            <>
-              <Field
-                label="Email · optional"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                maxLength={254}
-              />
-              <Field
-                label="Phone · optional"
-                value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
-                maxLength={40}
-              />
             </>
           )}
           <Text style={s.small}>

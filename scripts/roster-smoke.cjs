@@ -171,7 +171,18 @@ async function checkDraftBack(page, button, vaultTitle) {
   await expect(check(1)).toBeChecked();
   await b("Add a person").click();
   await page.getByText(/Saving this person keeps them in People/).waitFor();
-  await page.getByLabel("Person name", { exact: true }).fill("Kai");
+  await queueContacts(page, {
+    name: "Kai",
+    emails: ["kai@example.com"],
+    phones: ["+12025550147"],
+  });
+  await b("Choose phone contact").click();
+  const email = page.getByLabel("Email · optional", { exact: true });
+  const phone = page.getByLabel("Phone · optional", { exact: true });
+  await expect(email).toHaveValue("kai@example.com");
+  await expect(phone).toHaveValue("+12025550147");
+  await email.fill("");
+  await phone.fill("");
   await b("Save person").click();
   await b("Save vault").waitFor();
   await expect(check(2)).toBeChecked();
@@ -186,6 +197,13 @@ async function checkDraftBack(page, button, vaultTitle) {
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.getByText("Vault members · 2", { exact: true }).waitFor();
   await page.reload();
+  const imported = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("betweenus.offline-ledger.v1")).people.find(
+      (person) => person.name === "Kai" && person.source === "contact",
+    ),
+  );
+  assert.equal(imported.email, null);
+  assert.equal(imported.phone, null);
   await tab("Vaults");
   await page.getByText("Friday football", { exact: true }).click();
   await page.getByText("Vault members · 2", { exact: true }).waitFor();

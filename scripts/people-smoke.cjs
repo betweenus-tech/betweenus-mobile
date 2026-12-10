@@ -20,6 +20,8 @@ async function checkContactReplacement(page, first, second) {
   const useSecond = button(`Use saved person, ${second.name}, ${second.email}`);
   const picker = button("Choose another contact");
   const draftName = page.getByLabel("Person name", { exact: true });
+  const email = page.getByLabel("Email · optional", { exact: true });
+  const phone = page.getByLabel("Phone · optional", { exact: true });
   const unsaved = contact(second.name, "different@example.com");
   await queueContacts(
     page,
@@ -45,24 +47,24 @@ async function checkContactReplacement(page, first, second) {
   await expect(useFirst).toHaveCount(0);
   await expect(button("Save person")).toHaveCount(0);
   await button("Add separately").click();
+  await expect(email).toHaveValue(second.email);
+  await expect(phone).toHaveValue("+15550000002");
   await draftName.fill("Edited second contact");
-  await button(second.email).click();
-  await button("+15550000002").click();
+  await email.fill("edited@example.com");
+  await phone.fill("");
   await picker.click();
   await expect(
     page.getByText("No replacement contact selected."),
   ).toBeVisible();
   await expect(draftName).toHaveValue("Edited second contact");
-  await expect(button(second.email)).toHaveAttribute("aria-pressed", "true");
-  await expect(button("+15550000002")).toHaveAttribute("aria-pressed", "true");
+  await expect(email).toHaveValue("edited@example.com");
+  await expect(phone).toHaveValue("");
   await picker.click();
   await expect(draftName).toHaveValue(unsaved.name);
   await expect(heading).toHaveCount(0);
   await expect(useSecond).toHaveCount(0);
-  await expect(button(second.email)).toHaveCount(0);
-  await expect(button("+15550000002")).toHaveCount(0);
-  await expect(button("No email")).toHaveAttribute("aria-pressed", "true");
-  await expect(button("No phone")).toHaveAttribute("aria-pressed", "true");
+  await expect(email).toHaveValue(unsaved.emails[0]);
+  await expect(phone).toHaveValue("");
   await expect(button("Save person")).toBeEnabled();
   await picker.click();
   await expect(useSecond).toBeVisible();
@@ -259,7 +261,13 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   }
   await button("‹ Back to People").click();
   await button("+ Add person").click();
-  const unmatched = contact("Unmatched replacement", "unmatched@example.com");
+  const unmatched = {
+    name: "Unmatched replacement",
+    emails: [],
+    phones: ["+12025550147", "0012025550148"],
+  };
+  const email = page.getByLabel("Email · optional", { exact: true });
+  const phone = page.getByLabel("Phone · optional", { exact: true });
   await queueContacts(
     page,
     contact("First import", "sam@example.com"),
@@ -268,7 +276,28 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await button("Choose phone contact").click();
   await expect(button("Use saved person, Sam, sam@example.com")).toBeVisible();
   await button("Choose another contact").click();
-  await button("unmatched@example.com").click();
+  await expect(email).toHaveValue("");
+  await expect(phone).toHaveValue(unmatched.phones[0]);
+  await button(`Use ${unmatched.phones[1]}`).click();
+  await expect(phone).toHaveValue(unmatched.phones[1]);
+  await email.fill("bad-email");
+  await button("Save person").click();
+  await expect(
+    page.getByText("Enter a valid email, or leave it blank."),
+  ).toBeVisible();
+  await expect(email).toHaveValue("bad-email");
+  await expect(phone).toHaveValue(unmatched.phones[1]);
+  await email.fill("written@example.com");
+  await phone.fill("invalid");
+  await button("Save person").click();
+  await expect(
+    page.getByText(
+      "Enter a phone number up to 40 characters, or leave it blank.",
+    ),
+  ).toBeVisible();
+  await expect(email).toHaveValue("written@example.com");
+  await expect(phone).toHaveValue("invalid");
+  await phone.fill("+12025550149");
   await button("Save person").click();
   await expect(page.getByRole("dialog")).toBeHidden();
   const savedReplacement = await page.evaluate(
@@ -280,9 +309,20 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
     savedReplacement.filter((item) => item.email === "sam@example.com").length,
     1,
   );
-  assert.equal(
-    savedReplacement.find((item) => item.email === unmatched.emails[0]).name,
-    unmatched.name,
+  const {
+    name,
+    source,
+    phone: savedPhone,
+    email: savedEmail,
+  } = savedReplacement.find((item) => item.name === unmatched.name);
+  assert.deepEqual(
+    { name, source, phone: savedPhone, email: savedEmail },
+    {
+      name: unmatched.name,
+      source: "contact",
+      phone: "+12025550149",
+      email: "written@example.com",
+    },
   );
   assert.deepEqual(external, []);
   const account = await browser.newPage({
