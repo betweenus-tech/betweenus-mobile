@@ -14,7 +14,7 @@ import {
   TextInputProps,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 export function Button({
   title,
   accessibilityLabel,
@@ -264,32 +264,44 @@ export function Sheet({
       animationType="slide"
       onRequestClose={onRequestClose || onClose}
     >
-      <SafeAreaView style={s.safe}>
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-        >
-          <ScrollView
-            ref={scrollRef}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={s.sheet}
+      <SafeAreaProvider>
+        <SafeAreaView style={s.safe}>
+          <View style={[s.rowBetween, s.sheetHeader]}>
+            <Text accessibilityRole="header" style={[s.section, s.sheetTitle]}>
+              {title}
+            </Text>
+            <Pressable
+              accessibilityLabel="Close details"
+              accessibilityRole="button"
+              onPress={onClose}
+              style={({ pressed }) => [
+                s.sheetClose,
+                pressed && { backgroundColor: c.selection },
+              ]}
+            >
+              <Ionicons
+                name="close"
+                size={24}
+                color={c.ink}
+                allowFontScaling={false}
+              />
+            </Pressable>
+          </View>
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
           >
-            <View style={s.rowBetween}>
-              <Text style={s.section}>{title}</Text>
-              <Pressable
-                accessibilityLabel="Close details"
-                accessibilityRole="button"
-                onPress={onClose}
-                style={{ padding: 12, minHeight: 44, minWidth: 44 }}
-              >
-                <Text style={{ fontSize: 25, color: c.ink }}>×</Text>
-              </Pressable>
-            </View>
-            {children}
-          </ScrollView>
-          {footer && <View style={s.sheetFooter}>{footer}</View>}
-        </KeyboardAvoidingView>
-      </SafeAreaView>
+            <ScrollView
+              ref={scrollRef}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={s.sheet}
+            >
+              {children}
+            </ScrollView>
+            {footer && <View style={s.sheetFooter}>{footer}</View>}
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }
@@ -304,11 +316,28 @@ function createUiStyles(c: ThemeColors) {
       paddingBottom: 28,
       gap: 18,
     },
+    sheetHeader: {
+      width: "100%",
+      maxWidth: 650,
+      alignSelf: "center",
+      paddingHorizontal: 24,
+      paddingTop: 12,
+    },
+    sheetTitle: { flex: 1 },
+    sheetClose: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: c.selected,
+    },
     sheet: {
       width: "100%",
       maxWidth: 650,
       alignSelf: "center",
       padding: 24,
+      paddingTop: 12,
       paddingBottom: 60,
       gap: 18,
     },
