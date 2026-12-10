@@ -133,7 +133,20 @@ async function main() {
         .getByRole("group", { name: "Appearance" })
         .getByRole("button", { name, exact: true });
     async function selected(label) {
-      await expect(appearance(label)).toHaveAttribute("aria-pressed", "true");
+      await expect(button("Appearance")).toHaveCount(0);
+      for (const name of ["System", "Light", "Dark"]) {
+        const option = appearance(name);
+        await expect(option).toBeVisible();
+        await expect(option).toHaveAttribute(
+          "aria-pressed",
+          String(name === label),
+        );
+        const target = await option.boundingBox();
+        assert.ok(
+          target.width >= 44 && target.height >= 44,
+          `${name} tap target is too small`,
+        );
+      }
     }
     async function screenshot(name) {
       assert.ok(
@@ -185,7 +198,6 @@ async function main() {
     await screenshot("selector-dark-320");
     await button("Use offline — free").click();
     await bottomTabs("offline", "dark");
-    await button("Appearance").click();
     await selected("System");
     await tab("People");
     await button("+ Add person").click();
@@ -242,14 +254,12 @@ async function main() {
       1000,
     );
     await tab("Settings");
-    await button("Appearance").click();
     await appearance("Light").click();
     await selected("Light");
     await scheme("light");
     await screenshot("offline-settings-light-320");
     assert.equal(await stored(appearanceKey), "light");
     await bottomTabs("offline", "light");
-    await button("Appearance").click();
 
     await page.evaluate((key) => {
       const setItem = Storage.prototype.setItem;
@@ -278,7 +288,6 @@ async function main() {
     await page.reload();
     await scheme("dark");
     await tab("Settings");
-    await button("Appearance").click();
     await selected("Dark");
     await button("Switch mode").click();
 
@@ -292,7 +301,6 @@ async function main() {
     );
     await page.reload();
     await tab("Settings");
-    await button("Appearance").click();
     await selected("Dark");
     const savedAuth = await stored(authKey);
     assert.ok(savedAuth);
@@ -314,7 +322,6 @@ async function main() {
     await screenshot("account-debt-dark-430");
     await button("Close").click();
     await tab("Settings");
-    await button("Appearance").click();
     await appearance("Light").click();
     await scheme("light");
     await screenshot("account-settings-light-430");
@@ -328,7 +335,6 @@ async function main() {
     await page.reload();
     await scheme("dark");
     await tab("Settings");
-    await button("Appearance").click();
     await selected("System");
     assert.equal(await stored(appearanceKey), "invalid");
     assert.deepEqual(pageErrors, []);

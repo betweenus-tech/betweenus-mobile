@@ -294,14 +294,13 @@ async function run() {
     await expect(button("Add event expense")).toBeVisible();
 
     await tab("Settings");
-    const appearance = button(/^Appearance/);
-    await expect(
-      appearance.getByText("System · Dark", { exact: true }),
-    ).toBeVisible();
-    await appearance.click();
-    await button("Light").click();
-    await expect(appearance.getByText("Light", { exact: true })).toBeVisible();
-    await appearance.click();
+    const appearance = page.getByRole("group", { name: "Appearance" });
+    const system = appearance.getByRole("button", { name: "System" });
+    const light = appearance.getByRole("button", { name: "Light" });
+    await expect(system).toHaveAttribute("aria-pressed", "true");
+    await light.click();
+    await expect(light).toHaveAttribute("aria-pressed", "true");
+    await expect(system).toHaveAttribute("aria-pressed", "false");
     await button(/^Exchange rates/).click();
     await button("Add exchange rate").click();
     await field("1 USD = how many AED?").fill("1.15");
