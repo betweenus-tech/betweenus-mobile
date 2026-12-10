@@ -37,6 +37,36 @@ const event = {
   ],
   payments: { "old-sam": [{ id: "p1", amountMinor: 500, createdAt: stamp }] },
 };
+async function expectPage(page, title) {
+  await expect(
+    page.getByRole("heading", { name: title, exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+async function checkDraftBack(page, button, vaultTitle) {
+  await expectPage(page, "Manage members");
+  const vaultTab = page.getByRole("tab", { name: "Vaults", exact: true });
+  await expect(vaultTab).toBeDisabled();
+  const firstMember = page.getByRole("checkbox").first();
+  await expect(firstMember).toBeChecked();
+  await firstMember.click();
+  await button("Add a person").click();
+  await expectPage(page, "Add a person");
+  await expect(vaultTab).toBeDisabled();
+  await page.getByLabel("Person name", { exact: true }).fill("Abandoned draft");
+  await button("Back to manage members").click();
+  await expectPage(page, "Manage members");
+  await expect(firstMember).not.toBeChecked();
+  await button("Back to vault").click();
+  await expectPage(page, vaultTitle);
+  await expect(vaultTab).toBeEnabled();
+  await button("Manage members").click();
+  await expect(firstMember).toBeChecked();
+  await expect(page.getByText("Abandoned draft", { exact: true })).toHaveCount(
+    0,
+  );
+}
+
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
@@ -105,6 +135,7 @@ const event = {
   await page.getByText("Vault members · 3", { exact: true }).waitFor();
   await page.getByRole("button", { name: /^Vault members ·/ }).click();
   await b("Manage members").click();
+  await checkDraftBack(page, b, "Friday football");
   await check(0).click();
   await b("Save members").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
@@ -134,10 +165,28 @@ const event = {
   await page.evaluate(() => {
     window.__setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === "betweenus.offline-ledger.v1") throw Error("Device full");
+      if (key === "betweenus.offline-ledger.v1" && window.failStorage)
+        throw Error("Device full");
       return window.__setItem.call(this, key, value);
     };
+    window.failStorage = true;
   });
+  await b("Add a person").click();
+  await expectPage(page, "Add a person");
+  const draftName = page.getByLabel("Person name", { exact: true });
+  await draftName.fill("New offline member");
+  await b("Save person").click();
+  await page.getByText(/Not saved:.*Device full/).waitFor();
+  await expectPage(page, "Add a person");
+  await expect(draftName).toHaveValue("New offline member");
+  await page.evaluate(() => (window.failStorage = false));
+  await b("Save person").click();
+  await expectPage(page, "Manage members");
+  await expect(check(0)).toBeChecked();
+  await expect(
+    page.getByRole("checkbox", { name: /^New offline member,/ }),
+  ).toBeChecked();
+  await page.evaluate(() => (window.failStorage = true));
   await b("Save members").click();
   await page.getByText(/Not saved:.*Device full/).waitFor();
   assert.equal(
@@ -160,7 +209,14 @@ const event = {
   assert.deepEqual(disk.vaults.find((v) => v.id === "old-vault").events, [
     { ...event, currency: "AED" },
   ]);
-  assert.equal(disk.people.length, 3);
+  assert.equal(disk.people.length, 4);
+  const createdMember = disk.people.find(
+    (p) => p.name === "New offline member",
+  );
+  assert.deepEqual(disk.vaults.find((v) => v.id === "old-vault").memberIds, [
+    saved[0].id,
+    createdMember.id,
+  ]);
   assert.equal(
     disk.vaults.find((v) => v.title === "Friday football").memberIds.length,
     2,
@@ -191,15 +247,20 @@ const event = {
     localStorage.setItem("betweenus.mode.v1", "account");
     localStorage.setItem("betweenus-auth-session", JSON.stringify(data));
   }, session);
+  const createdPeople = [];
   let vaults = [],
     history = [],
+    failPerson = true,
+    personWrites = 0,
     failAdd = true,
     addCalls = 0,
     holdPath,
     heldRead;
   const detail = (vault) => ({
     vault,
-    members: saved.filter((p) => vault.memberIds.includes(p.id)),
+    members: [...saved, ...createdPeople].filter((p) =>
+      vault.memberIds.includes(p.id),
+    ),
     history,
   });
   await account.route("**/*", (route) => {
@@ -241,7 +302,22 @@ const event = {
     if (path.endsWith("/vault-balances")) return json({ balances: [] });
     if (path.endsWith("/events")) return json({ events: [] });
     if (path.endsWith("/balances")) return json({ balances: [] });
-    if (path.endsWith("/people")) return json({ people: saved });
+    if (path.endsWith("/people")) {
+      if (req.method() === "GET")
+        return json({ people: [...saved, ...createdPeople] });
+      personWrites++;
+      if (failPerson)
+        return json({ error: { message: "Temporary person failure" } }, 503);
+      const person = {
+        id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        ...req.postDataJSON(),
+        email: null,
+        phone: null,
+        createdAt: stamp,
+      };
+      createdPeople.push(person);
+      return json({ person }, 201);
+    }
     if (path === "/v1/vaults" && req.method() === "GET") {
       return read({ vaults: secondAccount ? [] : vaults });
     }
@@ -351,6 +427,9 @@ const event = {
   await ab("Open Account football").click();
   await ab("Vault members").click();
   await ab("Manage members").click();
+  await checkDraftBack(account, ab, "Account football");
+  assert.equal(personWrites, 0);
+  assert.deepEqual(vaults[0].memberIds, [saved[0].id, saved[1].id]);
   await account.getByRole("checkbox").nth(0).click();
   await account.getByRole("checkbox").nth(2).click();
   await ab("Save members").click();
@@ -379,7 +458,27 @@ const event = {
   ).toBeVisible();
   await ab("Manage members").click();
   await expect(account.getByRole("checkbox").nth(0)).toBeChecked();
-  await ab("Close details").click();
+  await account.getByRole("checkbox").nth(1).click();
+  await ab("Add a person").click();
+  await expectPage(account, "Add a person");
+  const accountName = account.getByLabel("Person name", { exact: true });
+  await accountName.fill("New account member");
+  await ab("Save person").click();
+  await account.getByText(/Temporary person failure/).waitFor();
+  await expectPage(account, "Add a person");
+  await expect(accountName).toHaveValue("New account member");
+  failPerson = false;
+  await ab("Save person").click();
+  await expectPage(account, "Manage members");
+  await expect(account.getByRole("checkbox").nth(1)).not.toBeChecked();
+  await expect(
+    account.getByRole("checkbox", { name: /^New account member,/ }),
+  ).toBeChecked();
+  await ab("Save members").click();
+  await expectPage(account, "Account football");
+  assert.equal(personWrites, 2);
+  assert.ok(vaults[0].memberIds.includes(createdPeople[0].id));
+  assert.ok(!vaults[0].memberIds.includes(saved[1].id));
   await account.screenshot({
     path: "/tmp/betweenus-roster-account.png",
     fullPage: false,
@@ -424,7 +523,7 @@ const event = {
   await expect(ab("Open Account football")).toHaveCount(0);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS roster offline/account: duplicate-name IDs, nested custom entry, create/remove/reload, legacy snapshots, failed local write retry, same-owner refresh draft, partial API failure/idempotent retry, delayed reads after create/save, root/Back navigation and owner switch, 320/430 widths. No real APIs/contacts.",
+    "PASS roster offline/account: duplicate-name IDs, creation sheets, non-modal member/person pages, draft Back and person save/retry, create/remove/reload, legacy snapshots, failed local write retry, same-owner refresh draft, partial API failure/idempotent retry, delayed reads after create/save, root/Back navigation and owner switch, 320/430 widths. No real APIs/contacts.",
   );
   await browser.close();
 })().catch((e) => {

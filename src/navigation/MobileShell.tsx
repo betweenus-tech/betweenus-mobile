@@ -36,11 +36,13 @@ export default function MobileShell({
   tab,
   onTabChange,
   mode,
+  tabsDisabled = false,
   children,
 }: {
   tab: Tab;
   onTabChange: (tab: Tab) => void;
   mode: string;
+  tabsDisabled?: boolean;
   children: React.ReactNode;
 }) {
   const { scheme, colors } = useAppearance();
@@ -65,10 +67,14 @@ export default function MobileShell({
             key={item.key}
             accessibilityRole="tab"
             accessibilityLabel={item.label}
-            accessibilityState={{ selected: tab === item.key }}
+            accessibilityState={{
+              selected: tab === item.key,
+              disabled: tabsDisabled,
+            }}
+            disabled={tabsDisabled}
             aria-selected={tab === item.key}
             onPress={() => onTabChange(item.key)}
-            style={styles.tab}
+            style={[styles.tab, tabsDisabled && { opacity: 0.5 }]}
           >
             <View style={[styles.icon, tab === item.key && styles.selected]}>
               <Ionicons

@@ -208,9 +208,12 @@ async function main() {
     await page.getByText("Training", { exact: true }).click();
     await page.getByRole("button", { name: /^Vault members ·/ }).click();
     await button("Manage members").click();
-    await expect(sheet).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Manage members" }),
+    ).toBeVisible();
+    await expect(sheet).toBeHidden();
     await screenshot("offline-roster-dark-320");
-    await button("Close details").click();
+    await button("Back to vault").click();
     await button("Add event expense").click();
     await field("Event title").fill("Practice");
     await field("Event date").fill("2028-02-29");

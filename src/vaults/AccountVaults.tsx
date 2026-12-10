@@ -8,6 +8,7 @@ import {
   Button,
   Choice,
   ContextAction,
+  DetailPage,
   Disclosure,
   Field,
   NavigationRow,
@@ -62,6 +63,7 @@ export default function AccountVaults({
   rootRevision = 0,
   createRevision = 0,
   onLedgerChanged,
+  onMemberPageActive,
   onNavigate,
 }: {
   token: string;
@@ -72,6 +74,7 @@ export default function AccountVaults({
   rootRevision?: number;
   createRevision?: number;
   onLedgerChanged?: () => void;
+  onMemberPageActive: (active: boolean) => void;
   onNavigate?: () => void;
 }) {
   const { s } = useUi();
@@ -166,8 +169,14 @@ export default function AccountVaults({
     };
   }, [ownerId]);
   useEffect(() => {
+    onMemberPageActive(managing);
+    return () => onMemberPageActive(false);
+  }, [managing, onMemberPageActive]);
+
+  const addingMember = managing && personEditor;
+  useEffect(() => {
     onNavigate?.();
-  }, [selectedEventId]);
+  }, [selectedEventId, managing, addingMember]);
   const previousRoot = useRef(rootRevision);
   useEffect(() => {
     if (previousRoot.current === rootRevision) return;
@@ -192,14 +201,26 @@ export default function AccountVaults({
     void loadList();
   }
 
+  function backFromManageMembers() {
+    if (busy) return;
+    if (personEditor) {
+      setPersonError("");
+      setPersonEditor(false);
+    } else {
+      setDraftError("");
+      setManaging(false);
+    }
+  }
+
   useEffect(() => {
-    if (!detail || creating || managing || editingCurrency || personEditor)
+    if (!detail || creating || editingCurrency || (personEditor && !managing))
       return;
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
         if (!busy) {
-          if (selectedEventId) setSelectedEventId(null);
+          if (managing) backFromManageMembers();
+          else if (selectedEventId) setSelectedEventId(null);
           else backToList();
         }
         return true;
@@ -393,7 +414,7 @@ export default function AccountVaults({
     } catch (e) {
       if (current(generation, owner))
         setDraftError(
-          `${(e as Error).message} Some changes may already be saved. Your selection is kept; retry safely to finish, or close and reload the vault.`,
+          `${(e as Error).message} Some changes may already be saved. Your selection is kept; retry safely to finish, or go back and reload the vault.`,
         );
     } finally {
       if (current(generation, owner)) {
@@ -474,8 +495,8 @@ export default function AccountVaults({
       }}
     />
   );
-  return (
-    <View style={{ gap: 18 }}>
+  const vaultContent = (
+    <View style={{ gap: 18, display: managing ? "none" : "flex" }}>
       {detail ? (
         <>
           {!selectedEventId && (
@@ -756,39 +777,44 @@ export default function AccountVaults({
           onPress={() => void saveCurrency()}
         />
       </Sheet>
-      <Sheet
-        visible={managing && !personEditor}
-        title="Manage members"
-        onClose={() => {
-          if (!busy) setManaging(false);
-        }}
-      >
-        {picker}
-        <Text style={s.small}>
-          Removing a member keeps their saved Person and all earlier event
-          history.
-        </Text>
-        {!!draftError && (
-          <Text accessibilityRole="alert" style={s.error}>
-            {draftError}
-          </Text>
-        )}
-        <Button
-          title={busy ? "Saving members…" : "Save members"}
-          disabled={busy}
-          onPress={() => void saveRoster()}
-        />
-      </Sheet>
+    </View>
+  );
+  return (
+    <>
+      {vaultContent}
       <PersonEditor
         visible={personEditor}
+        backLabel={managing ? "Back to manage members" : undefined}
         note="Saving this person keeps them in People even if you cancel this vault form."
-        onClose={() => {
-          if (!busy) setPersonEditor(false);
-        }}
+        onClose={backFromManageMembers}
         onSave={savePerson}
         busy={busy}
         error={personError}
       />
-    </View>
+      {managing && !personEditor && (
+        <DetailPage
+          title="Manage members"
+          backLabel="Back to vault"
+          onBack={backFromManageMembers}
+          busy={busy}
+        >
+          {picker}
+          <Text style={s.small}>
+            Removing a member keeps their saved Person and all earlier event
+            history.
+          </Text>
+          {!!draftError && (
+            <Text accessibilityRole="alert" style={s.error}>
+              {draftError}
+            </Text>
+          )}
+          <Button
+            title={busy ? "Saving members…" : "Save members"}
+            disabled={busy}
+            onPress={() => void saveRoster()}
+          />
+        </DetailPage>
+      )}
+    </>
   );
 }

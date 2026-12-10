@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { Button, Choice, Field, Sheet, useUi } from "../offline/ui";
+import { Button, Choice, DetailPage, Field, Sheet, useUi } from "../offline/ui";
 import { choosePhoneContact, type PhoneContact } from "./phoneContacts";
 import { personFields, type PersonInput, type PersonSource } from "./model";
 export default function PersonEditor({
@@ -10,6 +10,7 @@ export default function PersonEditor({
   busy = false,
   error = "",
   note,
+  backLabel,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -17,6 +18,7 @@ export default function PersonEditor({
   busy?: boolean;
   error?: string;
   note?: string;
+  backLabel?: string;
 }) {
   const { s } = useUi();
   const [name, setName] = useState(""),
@@ -78,17 +80,14 @@ export default function PersonEditor({
       setMessage((e as Error).message);
     }
   }
-  return (
-    <Sheet
-      visible={visible}
-      title="Add a person"
-      onClose={() => {
-        if (!busy) {
-          generation.current++;
-          onClose();
-        }
-      }}
-    >
+  function close() {
+    if (!busy) {
+      generation.current++;
+      onClose();
+    }
+  }
+  const content = (
+    <>
       <Text style={s.body}>
         A name is enough. Optional contact details stay in the mode you are
         using. Nothing is sent to this person.
@@ -185,6 +184,22 @@ export default function PersonEditor({
         disabled={busy || selecting}
         onPress={() => void save()}
       />
+    </>
+  );
+  if (backLabel)
+    return visible ? (
+      <DetailPage
+        title="Add a person"
+        backLabel={backLabel}
+        onBack={close}
+        busy={busy}
+      >
+        {content}
+      </DetailPage>
+    ) : null;
+  return (
+    <Sheet visible={visible} title="Add a person" onClose={close}>
+      {content}
     </Sheet>
   );
 }
