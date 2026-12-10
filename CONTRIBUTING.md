@@ -2,9 +2,11 @@
 
 Read [AGENTS.md](AGENTS.md) before changing the repository. Sol implements; Astra manages scope and independently reviews. The [review playbook](.agents/skills/review-pr/SKILL.md) can be read directly even if your runner has no skill discovery.
 
+Local development follows the [local-first instructions](AGENTS.md#local-first-workflow-10-december-2026) and [session handoff](docs/SESSION_HANDOFF.md). Track work in GitHub issues in both workflows. Apply the PR publication and merge steps below only with current authorization.
+
 ## Bug intake and roles
 
-The bug lifecycle is: report to Astra → Astra immediately files/reuses the exact bug issue → Astra delegates and Sol independently investigates/implements → Sol opens a linked PR → Astra reviews → Sol resolves comments → Astra re-reviews the latest head, approves and merges after passing CI and authorization. See [AGENTS.md](AGENTS.md#bug-report-to-merge) for the seven steps.
+For authorized GitHub publication, the bug lifecycle is: report to Astra → Astra immediately files/reuses the exact bug issue → Astra delegates and Sol independently investigates/implements → Sol opens a linked PR → Astra reviews → Sol resolves comments → Astra re-reviews the latest head, approves and merges after passing CI and authorization. See [AGENTS.md](AGENTS.md#bug-report-to-merge) for the seven steps.
 
 This also applies to each distinct bug found during development or review: file or link its issue before investigation/implementation handoff, rather than bundling an untracked fix. Filing captures observed symptoms, available reproduction, expected/actual behavior, platform/context and acceptance criteria; unknown facts stay unknown. Optional missing details do not delay filing, and Astra does not prescribe an unverified diagnosis or implementation. Delegation happens in the current session, not through an assumed Sol account or unattended agent.
 

@@ -1,16 +1,25 @@
 # BetweenUs engineering standards
 
+## Local-first workflow (10 December 2026)
+
+Read the dated [session handoff](docs/SESSION_HANDOFF.md) when starting or resuming work. The owner's local checkout is the default development and verification environment. This section governs the remote publishing procedures below and in the contributor docs.
+
+- Keep GitHub issue/spec intake and numbered acceptance criteria. For each distinct bug, Astra files an issue or links an exact duplicate before delegating investigation. Record the symptoms and expected behavior. If GitHub is unavailable, save a pending issue draft locally and report the missing intake step. The GitHub issue remains canonical. Record material scope changes there before dependent implementation.
+- Sol implements and Astra independently reviews. Check the actual checkout, branch, head and dirty files first. Keep one writer per workspace, preserve the owner's changes and private environment, and agree which checkout will run the app. If Sol or an independent reviewer is unavailable, report the missing role and label any author checks as self-checks.
+- Use the [review skill](.agents/skills/review-pr/SKILL.md) in local mode. Record the reviewed base and revision or snapshot, acceptance evidence, and remaining gaps. The owner can inspect and test working changes without a PR or remote CI.
+- A push, PR, published review, merge, Pages update, deployment or EAS build requires fresh task authorization. The authorized December handoff publication applies only to these documentation changes. Once publication is authorized, apply the existing remote workflow and latest-head review and CI gates to the authorized steps.
+
 ## Ownership and delivery
 
 - Sol implements code and tests. Astra manages scope and independently reviews the final change. Never self-approve; author and reviewer must be distinct agents or people.
-- Start from a GitHub issue as the canonical implementation specification, with a concrete outcome and numbered acceptance criteria. Work from current `origin/main` in an isolated feature branch/worktree, then open a PR linking the issue. Do not push implementation directly to `main`.
-- One writer per workspace. Parallel work needs explicit, non-overlapping file ownership and separate workspaces; do not switch another worker's branch or commit their unfinished files. Review from a clean checkout of the PR's latest head SHA.
+- Start from the applicable issue/spec. For authorized publication, use an isolated feature branch/worktree from current `origin/main` and open a PR linking the issue. Do not push implementation directly to `main`.
+- One writer per workspace. Parallel work needs explicit, non-overlapping file ownership and separate workspaces; do not switch another worker's branch or commit their unfinished files. Review published work from a clean checkout of the PR's latest head SHA.
 - Keep changes focused. Prefer small, clear functions and existing Expo/React Native patterns. Add abstractions only for a demonstrated need. Fix the underlying cause without unrelated cleanup or speculative features.
 - Before merge: independent review of the latest SHA, resolved blocking findings, and passing applicable CI on that SHA. New commits invalidate the previous review. These are team gates; do not claim GitHub branch protection enforces them unless verified.
 
 ## Bug report to merge
 
-Every distinct bug follows this seven-step lifecycle, including bugs discovered during implementation or review:
+Issue intake applies to local and published work, including distinct bugs discovered during implementation or review. Follow the local review rules above by default. The full seven-step workflow below covers authorized publication:
 
 1. The owner reports the bug to Astra; development/review discoveries are also brought to Astra.
 2. Astra immediately opens one issue per distinct bug **before handing off investigation or implementation**. Link an existing exact duplicate instead of opening another. Record observed symptoms, available reproduction steps, expected/actual behavior, platform/context and acceptance criteria. Mark unknown facts as unknown; optional missing details must not delay filing. Astra must not prescribe an unverified root cause or implementation.
@@ -25,8 +34,8 @@ Every distinct bug follows this seven-step lifecycle, including bugs discovered 
 - Read the current issue specification and inspect the relevant existing code, tests and contracts before planning a change. Repository/source evidence constrains interpretation of the issue; call out conflicts rather than silently changing the requested outcome.
 - Keep the issue proportionate: problem, desired behavior/examples, scope and exclusions, numbered criteria (AC1, AC2, …), relevant constraints/contracts/data impact, verification and unresolved decisions. A simple fix needs only concise applicable details, not a full design document or every template section.
 - Clarify material ambiguity before implementation that depends on it, especially money, navigation/state, identity, offline/network and saved-data behavior. Record non-blocking assumptions and continue independent work. Separate blocking decisions from optional preferences.
-- Update the canonical issue before implementing material changes to scope, behavior or acceptance criteria. Keep useful rationale there; do not let a chat plan or PR silently replace the agreed specification.
-- Map implementation and focused verification to the issue criteria in the PR. Astra reviews those criteria, evidence and remaining limitations on the latest SHA; a passing test suite alone does not establish the requested behavior.
+- Record material changes to scope, behavior or acceptance criteria in the canonical issue before implementing them. Keep useful rationale there; do not let a chat plan or PR silently replace the agreed specification.
+- Map implementation and focused verification to the issue criteria in the local handoff or authorized PR. Astra reviews those criteria, evidence and remaining limitations against the revision under review; a passing test suite alone does not establish the requested behavior.
 
 ## Mobile product quality
 
