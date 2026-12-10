@@ -64,7 +64,9 @@ export async function choosePhoneContactWithAccess(
           (details.emails ?? []).map((email) => email.address),
         ),
         phones: cleanValues(
-          (details.phones ?? []).map((phone) => phone.number),
+          (details.phones ?? []).map((phone) =>
+            phone.number?.replace(/[\s\u0085]/g, ""),
+          ),
         ),
       },
     };
