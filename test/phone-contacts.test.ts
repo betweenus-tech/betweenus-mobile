@@ -4,6 +4,8 @@ import {
   choosePhoneContactWithAccess,
   type PhoneContactsAccess,
 } from "../src/people/phoneContacts";
+import { createLedgerStore } from "../src/offline/storage";
+import { personFields, personRequest } from "../src/people/model";
 import { choosePhoneContact as chooseOnWeb } from "../src/people/phoneContacts.web";
 
 function fixture(overrides: Partial<PhoneContactsAccess> = {}) {
@@ -128,4 +130,87 @@ test("missing optional details stay empty for user review; web gives custom fall
     contact: { name: "", emails: [], phones: [] },
   });
   assert.equal((await chooseOnWeb()).status, "unavailable");
+});
+
+test("picker compacts and deduplicates phone choices while preserving other characters", async () => {
+  const { access } = fixture({
+    pick: async () => ({
+      getSelectedDetails: async () => ({
+        fullName: " Alice Smith ",
+        emails: [{ address: " alice@example.com " }],
+        phones: [
+          { number: " +971 50\u00a0123\u202f4567 " },
+          { number: "+971501234567" },
+          { number: "050\t123\n4567" },
+          { number: "00 (44) 123-456.7 ext. 008" },
+          { number: " \u00a0" },
+          {},
+        ],
+      }),
+    }),
+  });
+
+  const result = await choosePhoneContactWithAccess(access);
+  assert.equal(result.status, "selected");
+  assert.deepEqual(result.contact, {
+    name: "Alice Smith",
+    emails: ["alice@example.com"],
+    phones: ["+971501234567", "0501234567", "00(44)123-456.7ext.008"],
+  });
+});
+
+test("optional picker numbers and no-number contacts survive the person save and reload path", async () => {
+  let disk: string | null = null;
+  const storage = {
+    getItem: async () => disk,
+    setItem: async (_key: string, value: string) => {
+      disk = value;
+    },
+  };
+  const store = createLedgerStore(storage);
+  await store.load();
+
+  const contacts = [
+    { fullName: "Alice", phones: [{ number: "+971 50\u00a0123 4567" }] },
+    { fullName: "Sam" },
+  ];
+  for (const details of contacts) {
+    const { access } = fixture({
+      pick: async () => ({ getSelectedDetails: async () => details }),
+    });
+    const result = await choosePhoneContactWithAccess(access);
+    assert.equal(result.status, "selected");
+
+    const input = personFields({
+      name: result.contact.name,
+      source: "contact",
+      phone: result.contact.phones[0],
+    });
+    assert.deepEqual(
+      personRequest(input),
+      details.phones
+        ? { name: "Alice", source: "contact", phone: "+971501234567" }
+        : { name: "Sam", source: "contact" },
+    );
+    await store.commit((ledger) => ({
+      ...ledger,
+      people: [
+        ...(ledger.people ?? []),
+        { ...input, id: input.name, createdAt: "2026-12-10T00:00:00Z" },
+      ],
+    }));
+  }
+
+  const reloaded = await createLedgerStore(storage).load();
+  assert.deepEqual(
+    reloaded.people?.map(({ name, source, phone }) => ({
+      name,
+      source,
+      phone,
+    })),
+    [
+      { name: "Alice", source: "contact", phone: "+971501234567" },
+      { name: "Sam", source: "contact", phone: null },
+    ],
+  );
 });
