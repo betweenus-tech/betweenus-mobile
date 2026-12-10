@@ -336,6 +336,49 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await button("Open saved person Player 13").click();
   await expect(button("Delete person")).toBeDisabled();
   await expect(page.getByText(/including in archived vaults/)).toBeVisible();
+  await button("Edit person").click();
+  const edit = page
+    .getByRole("dialog")
+    .filter({ has: page.getByRole("heading", { name: "Edit person" }) });
+  const nameField = edit.getByLabel("Person name", { exact: true });
+  const emailField = edit.getByLabel("Email · optional", { exact: true });
+  const phoneField = edit.getByLabel("Phone · optional", { exact: true });
+  await expect(nameField).toHaveValue("Player 13");
+  await nameField.fill("Discard me");
+  await edit.getByRole("button", { name: "Cancel", exact: true }).click();
+  await button("Edit person").click();
+  await expect(nameField).toHaveValue("Player 13");
+  await nameField.fill("Renamed player");
+  await emailField.fill("invalid");
+  await phoneField.fill("+12345678");
+  await button("Save changes").click();
+  await expect(edit.getByRole("alert")).toContainText("valid email");
+  await expect(nameField).toHaveValue("Renamed player");
+  await emailField.fill("edited@example.org");
+  await page.evaluate(() => {
+    window.__restoreStorageSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "betweenus.offline-ledger.v1") throw new Error("Device full");
+      return window.__restoreStorageSetItem.call(this, key, value);
+    };
+  });
+  await button("Save changes").click();
+  await expect(edit.getByRole("alert")).toContainText("Device full");
+  await expect(phoneField).toHaveValue("+12345678");
+  await page.evaluate(() => {
+    Storage.prototype.setItem = window.__restoreStorageSetItem;
+  });
+  await button("Save changes").click();
+  await expect(
+    page.getByRole("heading", { name: "Renamed player" }),
+  ).toBeVisible();
+  await expect(button("Delete person")).toBeDisabled();
+  await button("Edit person").click();
+  await expect(emailField).toHaveValue("edited@example.org");
+  await phoneField.fill("");
+  await emailField.fill("");
+  await button("Save changes").click();
+  await expect(edit).toHaveCount(0);
   await button("‹ Back to People").click();
   await button("+ Add person").click();
   await page
@@ -384,12 +427,18 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await page.reload();
   await tab("People");
   await expect(unused).toHaveCount(0);
-  await expect(button("Open saved person Player 13")).toBeVisible();
+  await button("Open saved person Renamed player").click();
+  await expect(button("Delete person")).toBeDisabled();
+  await button("Edit person").click();
+  await expect(nameField).toHaveValue("Renamed player");
+  await expect(emailField).toHaveValue("");
+  await expect(phoneField).toHaveValue("");
+  await edit.getByRole("button", { name: "Cancel", exact: true }).click();
   assert.deepEqual(external, []);
   assert.deepEqual(failedResponses, []);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS offline four tabs: football split/payment/undo summaries, archive balances, multiple events, name grouping/directions, People and Vaults root taps and detail back, mode/reload persistence, failed-write retry, saved-person deletion confirmation/cancel/reopen, 500-character note at 320/390, 320/430 no overflow, no external requests.",
+    "PASS offline four tabs: football split/payment/undo summaries, archive balances, multiple events, name grouping/directions, People and Vaults root taps and detail back, mode/reload persistence, failed-write retry, saved-person editing with debt, validation, failed-write retry and reopen, deletion confirmation/cancel/reopen, 500-character note at 320/390, 320/430 no overflow, no external requests.",
   );
   await browser.close();
 })().catch((e) => {

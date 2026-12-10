@@ -61,13 +61,15 @@ import {
 import OfflineOverview from "./OfflineOverview";
 import MemberPicker from "../vaults/MemberPicker";
 import { setVaultRoster, validateMemberIds } from "../vaults/roster";
+import EditPersonSheet from "../people/EditPersonSheet";
 import PersonEditor from "../people/PersonEditor";
 import { savedPersonRecords } from "../people/records";
 import {
   deleteLocalPerson,
+  editLocalPerson,
   hasUnpaidPersonObligation,
   unpaidPersonDeletionMessage,
-} from "../people/localDeletion";
+} from "../people/localMutations";
 import { SavedPeopleList, SavedPersonDetails } from "../people/PeopleViews";
 import {
   personFields,
@@ -133,6 +135,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     (item) => item.id === wizardTarget?.vaultId,
   );
   const [personEditor, setPersonEditor] = useState(false);
+  const [editingPerson, setEditingPerson] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [personForRoster, setPersonForRoster] = useState(false);
@@ -268,7 +271,8 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           close();
           return true;
         }
-        if (form || personEditor || confirmDelete) return false;
+        if (form || personEditor || editingPerson || confirmDelete)
+          return false;
         const parent = backPath(path);
         if (parent) {
           setError("");
@@ -283,7 +287,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
       },
     );
     return () => subscription.remove();
-  }, [tab, path, form, busy, personEditor, confirmDelete]);
+  }, [tab, path, form, busy, personEditor, editingPerson, confirmDelete]);
   function useSavedPerson(personId: string) {
     setPersonEditor(false);
     if (personForRoster)
@@ -639,7 +643,8 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     <MobileShell
       tab={tab}
       onTabChange={(next) => {
-        if (busy || form || confirmDelete) return;
+        if (busy || form || personEditor || editingPerson || confirmDelete)
+          return;
         if (next === "people" || next === "vaults") {
           setPaths((current) => ({ ...current, [next]: {} }));
           if (next === "vaults") setArchived(false);
@@ -1022,6 +1027,15 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                   </Text>
                 )}
                 <ContextAction
+                  title="Edit person"
+                  icon="pencil-outline"
+                  disabled={!ready || busy}
+                  onPress={() => {
+                    setError("");
+                    setEditingPerson(true);
+                  }}
+                />
+                <ContextAction
                   title="Delete person"
                   icon="trash-outline"
                   danger
@@ -1284,6 +1298,26 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         </KeyboardAvoidingView>
       ) : (
         addPersonEditor
+      )}
+      {editingPerson && selectedSavedPerson && (
+        <EditPersonSheet
+          key={selectedSavedPerson.id}
+          person={selectedSavedPerson}
+          busy={busy}
+          error={error}
+          onClose={() => {
+            if (saving.current) return;
+            setEditingPerson(false);
+            setError("");
+          }}
+          onSave={(details) =>
+            save(
+              (current) =>
+                editLocalPerson(current, selectedSavedPerson.id, details),
+              () => setEditingPerson(false),
+            )
+          }
+        />
       )}
       <Sheet
         visible={confirmDelete && !!selectedSavedPerson}

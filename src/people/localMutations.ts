@@ -1,5 +1,26 @@
 import { eventRemaining, remaining, type Ledger } from "../offline/model";
 
+import { personFields, type SavedPerson } from "./model";
+
+export type PersonDetails = Pick<SavedPerson, "name" | "email" | "phone">;
+
+export function editLocalPerson(
+  ledger: Ledger,
+  id: string,
+  details: PersonDetails,
+): Ledger {
+  const people = ledger.people ?? [];
+  const person = people.find((entry) => entry.id === id);
+  if (!person) throw new Error("This person is no longer in Saved people.");
+  const fields = personFields({ ...details, source: person.source });
+  return {
+    ...ledger,
+    people: people.map((entry) =>
+      entry.id === id ? { ...entry, ...fields } : entry,
+    ),
+  };
+}
+
 export const unpaidPersonDeletionMessage =
   "Settle all amounts you owe each other, including in archived vaults, before deleting this person.";
 

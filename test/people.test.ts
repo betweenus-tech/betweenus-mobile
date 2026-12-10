@@ -19,8 +19,9 @@ import { matchingSavedPeople } from "../src/people/contactMatches";
 import { savedPersonRecords } from "../src/people/records";
 import {
   deleteLocalPerson,
+  editLocalPerson,
   hasUnpaidPersonObligation,
-} from "../src/people/localDeletion";
+} from "../src/people/localMutations";
 import { createLocalEvent } from "../src/events/local";
 const person = (id: string): SavedPerson => ({
   id,
@@ -374,4 +375,36 @@ test("queued deletion rechecks the latest saved ledger after another write adds 
   const saved = await write;
   await assert.rejects(deletion, /Settle all amounts/);
   assert.deepEqual(JSON.parse(disk), saved);
+});
+
+test("editing an imported person preserves identity, historical names and the deletion guard", () => {
+  const original: SavedPerson = {
+    ...person("one"),
+    source: "contact",
+    email: "sam@example.com",
+    phone: "123",
+  };
+  const ledger: Ledger = {
+    ...emptyLedger(),
+    people: [original, person("two")],
+    records: [{ ...old.records[0], personId: original.id, currency: "USD" }],
+    vaults: [archivedVault([equalExpense("one")])],
+  };
+  const details = { name: "New name", email: "", phone: "" };
+  const edited = editLocalPerson(ledger, original.id, details);
+  assert.deepEqual(edited.people, [
+    { ...original, name: details.name, email: null, phone: null },
+    person("two"),
+  ]);
+  assert.equal(edited.records, ledger.records);
+  assert.equal(edited.vaults, ledger.vaults);
+  assert.throws(
+    () => deleteLocalPerson(edited, original.id),
+    /Settle all amounts/,
+  );
+  assert.throws(
+    () => editLocalPerson(ledger, original.id, { ...details, name: " " }),
+    /Enter a name/,
+  );
+  assert.throws(() => editLocalPerson(ledger, "missing", details), /no longer/);
 });
