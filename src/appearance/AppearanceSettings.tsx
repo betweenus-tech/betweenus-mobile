@@ -1,36 +1,72 @@
-import { Text, View } from "react-native";
-import { Choice, Disclosure, useUi } from "../offline/ui";
+import { Ionicons } from "@expo/vector-icons";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useUi } from "../offline/ui";
 import { useAppearance } from "./AppearanceProvider";
 import { appearancePreferences } from "./preference";
 
-const labels = { system: "System", light: "Light", dark: "Dark" };
+const options = {
+  system: { label: "System", icon: "phone-portrait-outline" },
+  light: { label: "Light", icon: "sunny-outline" },
+  dark: { label: "Dark", icon: "moon-outline" },
+} as const;
 
 export default function AppearanceSettings() {
-  const { s } = useUi();
-  const { scheme, preference, busy, error, changePreference } = useAppearance();
+  const { c, s } = useUi();
+  const { preference, busy, error, changePreference } = useAppearance();
   return (
-    <View style={{ gap: 6 }}>
-      <Disclosure
-        title="Appearance"
-        summary={
-          preference === "system"
-            ? `System · ${labels[scheme]}`
-            : labels[preference]
-        }
-      >
-        <View style={s.row} role="group" accessibilityLabel="Appearance">
-          {appearancePreferences.map((option) => (
-            <Choice
-              key={option}
-              title={labels[option]}
-              active={preference === option}
-              disabled={busy}
-              onPress={() => void changePreference(option)}
-            />
-          ))}
+    <View style={s.card}>
+      <View style={styles.row}>
+        <Text style={[s.cardTitle, styles.heading]} accessibilityRole="header">
+          Appearance
+        </Text>
+        <View
+          style={styles.options}
+          role="group"
+          accessibilityLabel="Appearance"
+        >
+          {appearancePreferences.map((option) => {
+            const { label, icon } = options[option];
+            const selected = preference === option;
+            const color = selected ? c.onAction : c.ink;
+            return (
+              <Pressable
+                key={option}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityHint={
+                  option === "system"
+                    ? "Follows your device appearance"
+                    : undefined
+                }
+                accessibilityState={{ selected, disabled: busy }}
+                aria-pressed={selected}
+                disabled={busy}
+                onPress={() => void changePreference(option)}
+                style={({ pressed }) => [
+                  styles.option,
+                  {
+                    borderColor: selected ? c.action : c.inputBorder,
+                    backgroundColor: selected
+                      ? c.action
+                      : pressed
+                        ? c.pale
+                        : c.surface,
+                  },
+                  busy && styles.busy,
+                ]}
+              >
+                <Ionicons
+                  name={icon}
+                  size={21}
+                  color={color}
+                  allowFontScaling={false}
+                  aria-hidden
+                />
+              </Pressable>
+            );
+          })}
         </View>
-        <Text style={s.small}>System follows your device appearance.</Text>
-      </Disclosure>
+      </View>
       {!!error && (
         <Text style={s.error} accessibilityRole="alert">
           {error}
@@ -39,3 +75,24 @@ export default function AppearanceSettings() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  heading: { maxWidth: "100%" },
+  options: { flexDirection: "row", gap: 8 },
+  option: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  busy: { opacity: 0.55 },
+});
