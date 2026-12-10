@@ -154,36 +154,79 @@ function DebtHome({
   const [person, setPerson] = useState<string | null>(null);
   const [allRequests, setAllRequests] = useState(false);
   const [savedPeople, setSavedPeople] = useState<SavedPerson[]>([]);
+  const [loadedPeopleOwner, setLoadedPeopleOwner] = useState<string | null>(
+    null,
+  );
   const [savedId, setSavedId] = useState<string | null>(null);
   const [personEditor, setPersonEditor] = useState(false);
   const [peopleLoading, setPeopleLoading] = useState(false);
   const [peopleCreating, setPeopleCreating] = useState(false);
   const [peopleError, setPeopleError] = useState("");
   const selectedSaved = savedPeople.find((p) => p.id === savedId);
+  const pendingPeopleLoad = useRef<{
+    owner: string;
+    created: Map<string, SavedPerson>;
+  } | null>(null);
   async function loadSavedPeople() {
-    const operationOwner = owner;
+    const load = { owner, created: new Map<string, SavedPerson>() };
+    pendingPeopleLoad.current = load;
+    const isCurrent = () =>
+      active.current &&
+      peopleOwner.current === load.owner &&
+      pendingPeopleLoad.current === load;
     setPeopleLoading(true);
     setPeopleError("");
     try {
       const result = await request<{ people: SavedPerson[] }>("/people", token);
       const people = result.people.map(validateSavedPerson);
-      if (active.current && peopleOwner.current === operationOwner)
-        setSavedPeople(people);
+      if (isCurrent()) {
+        // The GET snapshot may predate a successful POST during this load.
+        const ids = new Set(people.map(({ id }) => id));
+        setSavedPeople([
+          ...people,
+          ...[...load.created.values()].filter(({ id }) => !ids.has(id)),
+        ]);
+        setLoadedPeopleOwner(load.owner);
+      }
     } catch (e) {
-      if (active.current && peopleOwner.current === operationOwner)
-        setPeopleError((e as Error).message);
+      if (isCurrent()) setPeopleError((e as Error).message);
     } finally {
-      if (active.current && peopleOwner.current === operationOwner)
+      if (isCurrent()) {
+        pendingPeopleLoad.current = null;
         setPeopleLoading(false);
+      }
     }
   }
   useEffect(() => {
     setSavedPeople([]);
+    setLoadedPeopleOwner(null);
     setSavedId(null);
     setPersonEditor(false);
     setPeopleCreating(false);
     void loadSavedPeople();
   }, [owner]);
+  const contactDirectoryStatus =
+    peopleLoading || loadedPeopleOwner !== owner
+      ? { loading: peopleLoading, retry: () => void loadSavedPeople() }
+      : undefined;
+
+  function useSavedPerson(personId: string) {
+    setSavedId(personId);
+    setPerson(null);
+    setAllRequests(false);
+    setPersonEditor(false);
+  }
+  function recordCreatedPerson(person: SavedPerson) {
+    if (!active.current || peopleOwner.current !== owner) return false;
+    const load = pendingPeopleLoad.current;
+    if (load?.owner === owner) load.created.set(person.id, person);
+    setSavedPeople((previous) =>
+      previous.some(({ id }) => id === person.id)
+        ? previous
+        : [...previous, person],
+    );
+    return true;
+  }
   async function addSavedPerson(input: PersonInput) {
     const body = personRequest(input),
       operationOwner = owner;
@@ -196,13 +239,8 @@ function DebtHome({
         body,
       );
       const person = validateSavedPerson(result.person);
-      if (!active.current || peopleOwner.current !== operationOwner)
-        return false;
-      setSavedPeople((previous) => [...previous, person]);
-      setSavedId(person.id);
-      setPerson(null);
-      setAllRequests(false);
-      setPersonEditor(false);
+      if (!recordCreatedPerson(person)) return false;
+      useSavedPerson(person.id);
       return true;
     } catch (e) {
       if (active.current && peopleOwner.current === operationOwner)
@@ -938,17 +976,13 @@ function DebtHome({
               )
             ) : tab === "vaults" ? (
               <AccountVaults
+                key={owner}
                 token={token}
+                contactDirectoryStatus={contactDirectoryStatus}
                 ownerId={owner}
                 mainCurrency={valuation.currency}
                 people={savedPeople}
-                onPersonCreated={(person) =>
-                  setSavedPeople((previous) =>
-                    previous.some((item) => item.id === person.id)
-                      ? previous
-                      : [...previous, person],
-                  )
-                }
+                onPersonCreated={recordCreatedPerson}
                 onMemberPageActive={setVaultMemberPageActive}
                 rootRevision={vaultRootRevision}
                 createRevision={vaultCreateRevision}
@@ -1022,7 +1056,11 @@ function DebtHome({
         </KeyboardAvoidingView>
       </MobileShell>
       <PersonEditor
+        key={owner}
         visible={personEditor}
+        people={savedPeople}
+        onUseSavedPerson={useSavedPerson}
+        contactDirectoryStatus={contactDirectoryStatus}
         onClose={() => setPersonEditor(false)}
         onSave={addSavedPerson}
         busy={peopleCreating}

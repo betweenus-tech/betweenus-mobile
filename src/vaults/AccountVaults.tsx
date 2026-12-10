@@ -15,7 +15,9 @@ import {
   Sheet,
   useUi,
 } from "../offline/ui";
-import PersonEditor from "../people/PersonEditor";
+import PersonEditor, {
+  type ContactDirectoryStatus,
+} from "../people/PersonEditor";
 import {
   personRequest,
   validateSavedPerson,
@@ -60,6 +62,7 @@ export default function AccountVaults({
   mainCurrency,
   people,
   onPersonCreated,
+  contactDirectoryStatus,
   rootRevision = 0,
   createRevision = 0,
   onLedgerChanged,
@@ -70,6 +73,7 @@ export default function AccountVaults({
   ownerId: string;
   mainCurrency: Currency;
   people: SavedPerson[];
+  contactDirectoryStatus?: ContactDirectoryStatus;
   onPersonCreated: (person: SavedPerson) => void;
   rootRevision?: number;
   createRevision?: number;
@@ -423,6 +427,12 @@ export default function AccountVaults({
       }
     }
   }
+  function useSavedPerson(personId: string) {
+    setSelectedIds((ids) =>
+      ids.length < 100 && !ids.includes(personId) ? [...ids, personId] : ids,
+    );
+    setPersonEditor(false);
+  }
   async function savePerson(input: PersonInput) {
     if (saving.current) return false;
     let body: ReturnType<typeof personRequest>;
@@ -450,10 +460,7 @@ export default function AccountVaults({
         person,
       ]);
       latest.current.onPersonCreated(person);
-      setSelectedIds((ids) =>
-        ids.length < 100 ? [...new Set([...ids, person.id])] : ids,
-      );
-      setPersonEditor(false);
+      useSavedPerson(person.id);
       return true;
     } catch (e) {
       if (current(generation, owner))
@@ -545,6 +552,7 @@ export default function AccountVaults({
             ownerId={ownerId}
             vault={detail.vault}
             people={allPeople}
+            contactDirectoryStatus={contactDirectoryStatus}
             onPersonCreated={onPersonCreated}
             selectedEventId={selectedEventId}
             onSelectEvent={(id) => {
@@ -787,6 +795,9 @@ export default function AccountVaults({
         backLabel={managing ? "Back to manage members" : undefined}
         note="Saving this person keeps them in People even if you cancel this vault form."
         onClose={backFromManageMembers}
+        people={allPeople}
+        onUseSavedPerson={useSavedPerson}
+        contactDirectoryStatus={contactDirectoryStatus}
         onSave={savePerson}
         busy={busy}
         error={personError}

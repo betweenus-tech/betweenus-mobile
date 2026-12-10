@@ -14,7 +14,9 @@ import {
   useUi,
   uiStyles,
 } from "../offline/ui";
-import PersonEditor from "../people/PersonEditor";
+import PersonEditor, {
+  type ContactDirectoryStatus,
+} from "../people/PersonEditor";
 import type { PersonInput, SavedPerson } from "../people/model";
 import {
   buildEventSubmission,
@@ -31,6 +33,7 @@ export type EventWizardProps = {
   currency: Currency;
   rosterIds: string[];
   people: SavedPerson[];
+  contactDirectoryStatus?: ContactDirectoryStatus;
   onClose: () => void;
   onSave: (submission: EventSubmission) => Promise<boolean>;
   onCreatePerson: (input: PersonInput) => Promise<SavedPerson | null>;
@@ -105,6 +108,7 @@ function WizardSession({
   currency,
   rosterIds,
   people,
+  contactDirectoryStatus,
   onClose,
   onSave,
   onCreatePerson,
@@ -211,6 +215,19 @@ function WizardSession({
     }
   }
 
+  function useSavedPerson(personId: string) {
+    setDraft((current) =>
+      current.selectedPersonIds.includes(personId)
+        ? current
+        : {
+            ...current,
+            selectedPersonIds: [...current.selectedPersonIds, personId],
+          },
+    );
+    setAddingPerson(false);
+    setMessage("");
+  }
+
   async function createPerson(input: PersonInput) {
     if (locked || mutation.current) return false;
     mutation.current = true;
@@ -224,15 +241,7 @@ function WizardSession({
         return false;
       }
       setCreatedPeople((current) => [...current, person]);
-      setDraft((current) =>
-        current.selectedPersonIds.includes(person.id)
-          ? current
-          : {
-              ...current,
-              selectedPersonIds: [...current.selectedPersonIds, person.id],
-            },
-      );
-      setAddingPerson(false);
+      useSavedPerson(person.id);
       return true;
     } catch (cause) {
       if (active.current) setMessage((cause as Error).message);
@@ -614,6 +623,9 @@ function WizardSession({
           setAddingPerson(false);
           setMessage("");
         }}
+        people={candidates}
+        onUseSavedPerson={useSavedPerson}
+        contactDirectoryStatus={contactDirectoryStatus}
         onSave={createPerson}
         busy={locked}
         error={error || message}

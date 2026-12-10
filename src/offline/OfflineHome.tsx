@@ -252,6 +252,16 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     );
     return () => subscription.remove();
   }, [tab, path, form, busy, personEditor]);
+  function useSavedPerson(personId: string) {
+    setPersonEditor(false);
+    if (personForRoster)
+      setMemberIds((previous) =>
+        previous.length < 100 && !previous.includes(personId)
+          ? [...previous, personId]
+          : previous,
+      );
+    else updatePath(() => ({ savedPersonId: personId }));
+  }
   async function addPerson(input: PersonInput) {
     const fields = personFields(input);
     const person: SavedPerson = {
@@ -267,12 +277,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
       }),
       () => {
         success = true;
-        setPersonEditor(false);
-        if (personForRoster)
-          setMemberIds((previous) =>
-            previous.length < 100 ? [...previous, person.id] : previous,
-          );
-        else updatePath(() => ({ savedPersonId: person.id }));
+        useSavedPerson(person.id);
       },
     );
     return success;
@@ -583,6 +588,8 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
       visible={personEditor}
       backLabel={managing ? "Back to manage members" : undefined}
       onClose={managing ? close : () => setPersonEditor(false)}
+      people={savedPeople}
+      onUseSavedPerson={useSavedPerson}
       onSave={addPerson}
       note={
         personForRoster

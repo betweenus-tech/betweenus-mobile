@@ -1,8 +1,78 @@
 // Saved People UI + storage/API boundaries. All external requests intercepted or blocked.
 const { chromium, expect } = require("@playwright/test");
 const assert = require("node:assert/strict");
+const path = require("node:path");
+const {
+  queueContacts,
+  serveContactPickerFixture,
+} = require("./contact-picker-fixture.cjs");
+
+const contact = (name, email, phone) => ({
+  name,
+  emails: email ? [email] : [],
+  phones: phone ? [phone] : [],
+});
+
+async function checkContactReplacement(page, first, second) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const heading = page.getByRole("heading", { name: "Possible match" });
+  const useFirst = button(`Use saved person, ${first.name}, ${first.email}`);
+  const useSecond = button(`Use saved person, ${second.name}, ${second.email}`);
+  const picker = button("Choose another contact");
+  const draftName = page.getByLabel("Person name", { exact: true });
+  const unsaved = contact(second.name, "different@example.com");
+  await queueContacts(
+    page,
+    contact("First import", first.email.toUpperCase(), "+15550000001"),
+    null,
+    contact("Second import", second.email, "+15550000002"),
+    null,
+    unsaved,
+    contact("Second import", second.email),
+  );
+  await button("Choose phone contact").click();
+  await expect(heading).toBeVisible();
+  await expect(useFirst).toBeVisible();
+  await expect(button("Save person")).toHaveCount(0);
+  await expect(button("Use custom entry instead")).toHaveCount(0);
+  await picker.click();
+  await expect(
+    page.getByText("No replacement contact selected."),
+  ).toBeVisible();
+  await expect(useFirst).toBeVisible();
+  await picker.click();
+  await expect(useSecond).toBeVisible();
+  await expect(useFirst).toHaveCount(0);
+  await expect(button("Save person")).toHaveCount(0);
+  await button("Add separately").click();
+  await draftName.fill("Edited second contact");
+  await button(second.email).click();
+  await button("+15550000002").click();
+  await picker.click();
+  await expect(
+    page.getByText("No replacement contact selected."),
+  ).toBeVisible();
+  await expect(draftName).toHaveValue("Edited second contact");
+  await expect(button(second.email)).toHaveAttribute("aria-pressed", "true");
+  await expect(button("+15550000002")).toHaveAttribute("aria-pressed", "true");
+  await picker.click();
+  await expect(draftName).toHaveValue(unsaved.name);
+  await expect(heading).toHaveCount(0);
+  await expect(useSecond).toHaveCount(0);
+  await expect(button(second.email)).toHaveCount(0);
+  await expect(button("+15550000002")).toHaveCount(0);
+  await expect(button("No email")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("No phone")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Save person")).toBeEnabled();
+  await picker.click();
+  await expect(useSecond).toBeVisible();
+  await expect(button("Save person")).toHaveCount(0);
+  await useSecond.click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+}
 const offlineURL = process.env.PEOPLE_OFFLINE_URL || "http://localhost:8095",
   accountURL = process.env.PEOPLE_ACCOUNT_URL || "http://localhost:8096";
+const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
@@ -19,6 +89,10 @@ const offlineURL = process.env.PEOPLE_OFFLINE_URL || "http://localhost:8095",
     external.push(route.request().url());
     return route.abort();
   });
+  await page.route(
+    new URL("/**/__common-*.js", offlineURL).href,
+    serveContactPickerFixture,
+  );
   const legacy = {
     version: 1,
     records: [
@@ -138,7 +212,7 @@ const offlineURL = process.env.PEOPLE_OFFLINE_URL || "http://localhost:8095",
       ),
     );
     await page.screenshot({
-      path: `/tmp/betweenus-saved-people-${width}.png`,
+      path: path.join(screenshots, `betweenus-saved-people-${width}.png`),
       fullPage: false,
     });
   }
@@ -155,10 +229,69 @@ const offlineURL = process.env.PEOPLE_OFFLINE_URL || "http://localhost:8095",
   );
   assert.equal(disk.records.filter((r) => r.personId).length, 1);
   assert.equal(disk.vaults[0].archived, true);
+  for (const width of [320, 430]) {
+    await page.setViewportSize({ width, height: 932 });
+    const first = { name: "Sam", email: "sam@example.com" };
+    const second = { name: "Saved Riley", email: "riley@example.com" };
+    if (width === 320) {
+      await tab("People");
+      await button("+ Add person").click();
+      await page.getByLabel("Person name", { exact: true }).fill(second.name);
+      await page
+        .getByLabel("Email · optional", { exact: true })
+        .fill(second.email);
+      await button("Save person").click();
+      await expect(page.getByRole("dialog")).toBeHidden();
+    }
+    await button("‹ Back to People").click();
+    await button("+ Add person").click();
+    const before = await page.evaluate(() =>
+      localStorage.getItem("betweenus.offline-ledger.v1"),
+    );
+    await checkContactReplacement(page, first, second);
+    await expect(page.getByText(second.email, { exact: true })).toBeVisible();
+    assert.equal(
+      await page.evaluate(() =>
+        localStorage.getItem("betweenus.offline-ledger.v1"),
+      ),
+      before,
+    );
+  }
+  await button("‹ Back to People").click();
+  await button("+ Add person").click();
+  const unmatched = contact("Unmatched replacement", "unmatched@example.com");
+  await queueContacts(
+    page,
+    contact("First import", "sam@example.com"),
+    unmatched,
+  );
+  await button("Choose phone contact").click();
+  await expect(button("Use saved person, Sam, sam@example.com")).toBeVisible();
+  await button("Choose another contact").click();
+  await button("unmatched@example.com").click();
+  await button("Save person").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  const savedReplacement = await page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem("betweenus.offline-ledger.v1")).people,
+  );
+  assert.equal(savedReplacement.length, 4);
+  assert.equal(
+    savedReplacement.filter((item) => item.email === "sam@example.com").length,
+    1,
+  );
+  assert.equal(
+    savedReplacement.find((item) => item.email === unmatched.emails[0]).name,
+    unmatched.name,
+  );
   assert.deepEqual(external, []);
   const account = await browser.newPage({
     viewport: { width: 430, height: 932 },
   });
+  await account.route(
+    new URL("/**/__common-*.js", accountURL).href,
+    serveContactPickerFixture,
+  );
   account.on("pageerror", (e) => errors.push(e.message));
   const owner = "11111111-1111-4111-8111-111111111111",
     other = "22222222-2222-4222-8222-222222222222";
@@ -198,7 +331,7 @@ const offlineURL = process.env.PEOPLE_OFFLINE_URL || "http://localhost:8095",
   let holdCreate = true;
   let hold = false,
     held = null,
-    fail = false;
+    fail = true;
   await account.route("https://auth-test.supabase.co/auth/v1/**", (route) => {
     const url = route.request().url(),
       body = route.request().postDataJSON() || {};
@@ -234,13 +367,21 @@ const offlineURL = process.env.PEOPLE_OFFLINE_URL || "http://localhost:8095",
       return json({ mainCurrency: "USD", rates: [] });
     if (url.endsWith("/vault-balances")) return json({ balances: [] });
     if (url.endsWith("/balances")) return json({ balances: [] });
+    if (url.endsWith("/vaults") && req.method() === "GET")
+      return json({ vaults: [] });
     if (url.endsWith("/people")) {
       if (req.method() === "POST") {
         const body = req.postDataJSON();
         assert.deepEqual(Object.keys(body).sort(), ["email", "name", "source"]);
-        assert.equal(body.email, "borrower@example.com");
+        assert.equal(id, owner);
+        assert.equal(
+          body.email,
+          holdCreate ? "borrower@example.com" : "vault-member@example.com",
+        );
         const person = {
-          id: "33333333-3333-4333-8333-333333333333",
+          id: holdCreate
+            ? "33333333-3333-4333-8333-333333333333"
+            : "44444444-4444-4444-8444-444444444444",
           ...body,
           phone: null,
           createdAt: new Date().toISOString(),
@@ -253,7 +394,7 @@ const offlineURL = process.env.PEOPLE_OFFLINE_URL || "http://localhost:8095",
         return json({ person }, 201);
       }
       if (id === owner && hold) {
-        held = route;
+        held = { route, people: [...people] };
         return;
       }
       if (fail)
@@ -280,7 +421,13 @@ const offlineURL = process.env.PEOPLE_OFFLINE_URL || "http://localhost:8095",
   };
   await account.goto(accountURL);
   await at("People");
+  await account.getByText("Directory unavailable", { exact: true }).waitFor();
   await ab("+ Add person").click();
+  fail = false;
+  hold = true;
+  await ab("Retry saved people").click();
+  await expect.poll(() => held !== null).toBe(true);
+  assert.deepEqual(held.people, []);
   await account.getByLabel("Person name", { exact: true }).fill("Account Sam");
   await account
     .getByLabel("Email · optional", { exact: true })
@@ -303,6 +450,53 @@ const offlineURL = process.env.PEOPLE_OFFLINE_URL || "http://localhost:8095",
   holdCreate = false;
   await account.getByRole("dialog").waitFor({ state: "hidden" });
   await account.getByText("borrower@example.com", { exact: true }).waitFor();
+  await ab("‹ Back to People").click();
+  await expect(ab("+ Add person")).toBeDisabled();
+  await at("Vaults");
+  await ab("Create vault").click();
+  await ab("Choose vault members").click();
+  await ab("Add a person").click();
+  await account.getByLabel("Person name", { exact: true }).fill("Vault Sam");
+  await account
+    .getByLabel("Email · optional", { exact: true })
+    .fill("vault-member@example.com");
+  await ab("Save person").click();
+  await ab("Choose vault members").click();
+  await expect(
+    account.getByRole("checkbox", { name: /Vault Sam/ }),
+  ).toBeChecked();
+  await account.getByLabel("Close details", { exact: true }).click();
+  await at("People");
+  const vaultPerson = ab(
+    "Open saved person Vault Sam, vault-member@example.com",
+  );
+  await expect(vaultPerson).toBeVisible();
+  await held.route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ people: held.people }),
+  });
+  hold = false;
+  held = null;
+  // Reopen the editor after the retry finishes to check the ready directory.
+  await ab("+ Add person").click();
+  await expect(ab("Choose phone contact")).toBeVisible();
+  await checkContactReplacement(
+    account,
+    { name: "Account Sam", email: "borrower@example.com" },
+    { name: "Vault Sam", email: "vault-member@example.com" },
+  );
+  await expect(
+    account.getByText("vault-member@example.com", { exact: true }),
+  ).toBeVisible();
+  assert.equal(people.length, 2);
+  await ab("‹ Back to People").click();
+  await account.getByRole("dialog").waitFor({ state: "hidden" });
+  await expect(
+    ab("Open saved person Account Sam, borrower@example.com"),
+  ).toHaveCount(1);
+  await expect(vaultPerson).toHaveCount(1);
+  await ab("Open saved person Account Sam, borrower@example.com").click();
   await ab("Add debt for this person").click();
   await expect(
     account.getByLabel("Borrower email", { exact: true }),
@@ -321,7 +515,7 @@ const offlineURL = process.env.PEOPLE_OFFLINE_URL || "http://localhost:8095",
   await at("People");
   await expect(ab("+ Add person")).toBeVisible();
   await account.screenshot({
-    path: "/tmp/betweenus-saved-people-account.png",
+    path: path.join(screenshots, "betweenus-saved-people-account.png"),
     fullPage: false,
   });
   fail = true;
@@ -343,7 +537,7 @@ const offlineURL = process.env.PEOPLE_OFFLINE_URL || "http://localhost:8095",
   await account.getByLabel("Email code", { exact: true }).fill("123456");
   await account.getByText("Verify & sign in", { exact: true }).click();
   await at("People");
-  await held.fulfill({
+  await held.route.fulfill({
     status: 200,
     contentType: "application/json",
     body: JSON.stringify({ people }),
@@ -354,9 +548,10 @@ const offlineURL = process.env.PEOPLE_OFFLINE_URL || "http://localhost:8095",
     0,
     "late prior-owner directory response is isolated",
   );
+  await expect(vaultPerson).toHaveCount(0);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS saved People offline/account: v1migrationdurability, same-nameIDs, legacyseparation, explicitdebtlink/payment, contactwebfallback, failedwrite/retry, APIprivacy/ownerretry/stalesessionisolation,320/430. Nativecontactsphysicaluntested.",
+    "PASS saved People offline/account: v1migrationdurability, same-nameIDs, legacyseparation, explicitdebtlink/payment, contact fixture replacement and web fallback, failedwrite/retry, APIprivacy/ownerretry/concurrentcreate/stalesessionisolation,320/430. Nativecontactsphysicaluntested.",
   );
   await browser.close();
 })().catch((e) => {
