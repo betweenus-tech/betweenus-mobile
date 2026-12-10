@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   emptyLedger,
+  eventPayment,
+  type Event,
+  type Vault,
   migrateLedger,
   validateLedger,
   type Ledger,
@@ -14,6 +17,12 @@ import {
 } from "../src/people/model";
 import { matchingSavedPeople } from "../src/people/contactMatches";
 import { savedPersonRecords } from "../src/people/records";
+import {
+  deleteLocalPerson,
+  editLocalPerson,
+  hasUnpaidPersonObligation,
+} from "../src/people/localMutations";
+import { createLocalEvent } from "../src/events/local";
 const person = (id: string): SavedPerson => ({
   id,
   name: "Sam",
@@ -215,4 +224,187 @@ test("directory scope and contact information determine matches, independent of 
     ]),
     [],
   );
+});
+
+function archivedVault(events: Event[]): Vault {
+  return {
+    id: "archived",
+    title: "Archived",
+    kind: "temporary",
+    archived: true,
+    currency: "EUR",
+    memberIds: ["one", "two"],
+    events,
+  };
+}
+
+function equalExpense(payerId: string) {
+  return createLocalEvent(
+    {
+      currency: "EUR",
+      title: "Dinner",
+      date: "2026-11-21",
+      totalMinor: 3000,
+      payerId,
+      participantIds: ["self", "one", "two"],
+      splitMode: "equal",
+      partialPayments: true,
+    },
+    [person("one"), person("two")],
+  );
+}
+
+test("deletion checks personal obligations separately by explicit identity and keeps legacy names separate", () => {
+  const base: Ledger = {
+    ...emptyLedger(),
+    people: [person("one"), person("two"), person("unused")],
+    records: [
+      { ...old.records[0], currency: "AED" },
+      { ...old.records[0], id: "lent", currency: "USD", personId: "one" },
+      {
+        ...old.records[0],
+        id: "borrowed",
+        direction: "borrowed",
+        currency: "USD",
+        personId: "one",
+      },
+      { ...old.records[0], id: "others", currency: "EUR", personId: "two" },
+    ],
+  };
+  assert.throws(() => deleteLocalPerson(base, "one"), /Settle all amounts/);
+  assert.equal(hasUnpaidPersonObligation(base, "unused"), false);
+  const result = deleteLocalPerson(base, "unused");
+  assert.deepEqual(
+    result.people?.map((entry) => entry.id),
+    ["one", "two"],
+  );
+  assert.deepEqual(result.records, base.records);
+});
+
+test("partially paid archived obligations block in either payer role; third-party amounts alone do not", () => {
+  const selfPaid = eventPayment(equalExpense("self"), "one", 500);
+  const personPaid = eventPayment(equalExpense("one"), "self", 500);
+  const thirdPartyPaid = equalExpense("two");
+  const base = { ...emptyLedger(), people: [person("one"), person("two")] };
+  for (const expense of [selfPaid, personPaid])
+    assert.throws(
+      () =>
+        deleteLocalPerson(
+          { ...base, vaults: [archivedVault([expense])] },
+          "one",
+        ),
+      /archived vaults/,
+    );
+
+  const events = [
+    eventPayment(selfPaid, "one", 500),
+    eventPayment(personPaid, "self", 500),
+    thirdPartyPaid,
+  ];
+  const result = deleteLocalPerson(
+    { ...base, vaults: [archivedVault(events)] },
+    "one",
+  );
+  assert.deepEqual(result.vaults[0].events, events);
+  assert.deepEqual(result.vaults[0].memberIds, ["two"]);
+  assert.deepEqual(result.people, [person("two")]);
+});
+
+test("settled deletion persists roster changes and historical identity through a failed write, retry and reopen", async () => {
+  const payments = [
+    { id: "first", amountMinor: 100, createdAt: "2026-11-21T00:00:00Z" },
+    {
+      id: "undo",
+      amountMinor: -100,
+      createdAt: "2026-11-21T01:00:00Z",
+      reversesId: "first",
+    },
+    { id: "final", amountMinor: 100, createdAt: "2026-11-21T02:00:00Z" },
+  ];
+  const settled = { ...old.records[0], currency: "JPY" as const, payments };
+  const base: Ledger = {
+    ...emptyLedger(),
+    people: [person("one"), person("two")],
+    records: [{ ...settled, personId: "one" }],
+    vaults: [
+      archivedVault([]),
+      { ...archivedVault([]), id: "active", archived: false },
+    ],
+  };
+  let disk = JSON.stringify(base);
+  let fail = true;
+  const storage = {
+    getItem: async () => disk,
+    setItem: async (_key: string, next: string) => {
+      if (fail) throw new Error("Device full");
+      disk = next;
+    },
+  };
+  const store = createLedgerStore(storage);
+  await store.load();
+  const remove = (current: Ledger) => deleteLocalPerson(current, "one");
+  await assert.rejects(store.commit(remove), /Device full/);
+  assert.deepEqual(await createLedgerStore(storage).load(), base);
+  fail = false;
+  const saved = await store.commit(remove);
+  assert.deepEqual(saved.people, [person("two")]);
+  assert.deepEqual(saved.records, [{ ...settled, formerPersonId: "one" }]);
+  assert.deepEqual(
+    saved.vaults.map((vault) => vault.memberIds),
+    [["two"], ["two"]],
+  );
+  assert.deepEqual(await createLedgerStore(storage).load(), saved);
+  assert.equal(deleteLocalPerson(saved, "one"), saved);
+});
+
+test("queued deletion rechecks the latest saved ledger after another write adds a debt", async () => {
+  let disk = JSON.stringify({ ...emptyLedger(), people: [person("one")] });
+  const store = createLedgerStore({
+    getItem: async () => disk,
+    setItem: async (_key, next) => {
+      disk = next;
+    },
+  });
+  await store.load();
+
+  const write = store.commit((current) => ({
+    ...current,
+    records: [{ ...old.records[0], personId: "one", currency: "EUR" }],
+  }));
+  const deletion = store.commit((current) => deleteLocalPerson(current, "one"));
+  const saved = await write;
+  await assert.rejects(deletion, /Settle all amounts/);
+  assert.deepEqual(JSON.parse(disk), saved);
+});
+
+test("editing an imported person preserves identity, historical names and the deletion guard", () => {
+  const original: SavedPerson = {
+    ...person("one"),
+    source: "contact",
+    email: "sam@example.com",
+    phone: "123",
+  };
+  const ledger: Ledger = {
+    ...emptyLedger(),
+    people: [original, person("two")],
+    records: [{ ...old.records[0], personId: original.id, currency: "USD" }],
+    vaults: [archivedVault([equalExpense("one")])],
+  };
+  const details = { name: "New name", email: "", phone: "" };
+  const edited = editLocalPerson(ledger, original.id, details);
+  assert.deepEqual(edited.people, [
+    { ...original, name: details.name, email: null, phone: null },
+    person("two"),
+  ]);
+  assert.equal(edited.records, ledger.records);
+  assert.equal(edited.vaults, ledger.vaults);
+  assert.throws(
+    () => deleteLocalPerson(edited, original.id),
+    /Settle all amounts/,
+  );
+  assert.throws(
+    () => editLocalPerson(ledger, original.id, { ...details, name: " " }),
+    /Enter a name/,
+  );
+  assert.throws(() => editLocalPerson(ledger, "missing", details), /no longer/);
 });

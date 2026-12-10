@@ -61,8 +61,15 @@ import {
 import OfflineOverview from "./OfflineOverview";
 import MemberPicker from "../vaults/MemberPicker";
 import { setVaultRoster, validateMemberIds } from "../vaults/roster";
+import EditPersonSheet from "../people/EditPersonSheet";
 import PersonEditor from "../people/PersonEditor";
 import { savedPersonRecords } from "../people/records";
+import {
+  deleteLocalPerson,
+  editLocalPerson,
+  hasUnpaidPersonObligation,
+  unpaidPersonDeletionMessage,
+} from "../people/localMutations";
 import { SavedPeopleList, SavedPersonDetails } from "../people/PeopleViews";
 import {
   personFields,
@@ -128,6 +135,8 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     (item) => item.id === wizardTarget?.vaultId,
   );
   const [personEditor, setPersonEditor] = useState(false);
+  const [editingPerson, setEditingPerson] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [personForRoster, setPersonForRoster] = useState(false);
   const [recordPersonId, setRecordPersonId] = useState<string | null>(null);
@@ -146,10 +155,36 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     (p) => p.id === path.savedPersonId,
   );
   const people = localPeople(
-    ledger.records.filter((record) => !record.personId),
+    ledger.records.filter(
+      (record) => !record.personId && !record.formerPersonId,
+    ),
   );
   const selectedPerson = people.find((p) => p.key === path.personKey);
   const linked = savedPersonRecords(ledger.records, selectedSavedPerson?.id);
+  const deletedPersonRecords = ledger.records.filter(
+    (record) => record.formerPersonId,
+  );
+  const deletionBlocked =
+    !!selectedSavedPerson &&
+    hasUnpaidPersonObligation(ledger, selectedSavedPerson.id);
+
+  function cancelPersonDeletion() {
+    if (busy || saving.current) return;
+    setConfirmDelete(false);
+    setError("");
+  }
+
+  async function submitPersonDeletion() {
+    if (!selectedSavedPerson) return;
+    const personId = selectedSavedPerson.id;
+    await save(
+      (current) => deleteLocalPerson(current, personId),
+      () => {
+        setConfirmDelete(false);
+        setPaths((current) => ({ ...current, people: {} }));
+      },
+    );
+  }
   async function load() {
     setBusy(true);
     setError("");
@@ -236,7 +271,8 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           close();
           return true;
         }
-        if (form || personEditor) return false;
+        if (form || personEditor || editingPerson || confirmDelete)
+          return false;
         const parent = backPath(path);
         if (parent) {
           setError("");
@@ -251,7 +287,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
       },
     );
     return () => subscription.remove();
-  }, [tab, path, form, busy, personEditor]);
+  }, [tab, path, form, busy, personEditor, editingPerson, confirmDelete]);
   function useSavedPerson(personId: string) {
     setPersonEditor(false);
     if (personForRoster)
@@ -305,7 +341,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
   async function saveWizardEvent(input: EventSubmission) {
     if (!wizardTarget) return false;
     const target = wizardTarget;
-    const next = createLocalEvent(input, savedPeople);
+    let eventId: string | undefined;
     let success = false;
     await save(
       (current) => {
@@ -316,6 +352,8 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           throw new Error("Reactivate this vault before adding an event.");
         if ((container.currency ?? LEGACY_CURRENCY) !== input.currency)
           throw new Error("Event currency must match the vault currency.");
+        const next = createLocalEvent(input, current.people || []);
+        eventId = next.id;
         return {
           ...current,
           vaults: current.vaults.map((item) =>
@@ -330,7 +368,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         setWizardTarget(null);
         setPaths((current) => ({
           ...current,
-          [target.tab]: { vaultId: target.vaultId, eventId: next.id },
+          [target.tab]: { vaultId: target.vaultId, eventId },
         }));
         setTab(target.tab);
       },
@@ -605,7 +643,8 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     <MobileShell
       tab={tab}
       onTabChange={(next) => {
-        if (busy || form) return;
+        if (busy || form || personEditor || editingPerson || confirmDelete)
+          return;
         if (next === "people" || next === "vaults") {
           setPaths((current) => ({ ...current, [next]: {} }));
           if (next === "vaults") setArchived(false);
@@ -624,7 +663,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={s.page}
       >
-        {!!error && !form && (
+        {!!error && !form && !confirmDelete && (
           <Text accessibilityRole="alert" style={s.error}>
             {error}
           </Text>
@@ -987,6 +1026,28 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                     No personal records for this person.
                   </Text>
                 )}
+                <ContextAction
+                  title="Edit person"
+                  icon="pencil-outline"
+                  disabled={!ready || busy}
+                  onPress={() => {
+                    setError("");
+                    setEditingPerson(true);
+                  }}
+                />
+                <ContextAction
+                  title="Delete person"
+                  icon="trash-outline"
+                  danger
+                  disabled={!ready || busy || deletionBlocked}
+                  onPress={() => {
+                    setError("");
+                    setConfirmDelete(true);
+                  }}
+                />
+                {deletionBlocked && (
+                  <Text style={s.small}>{unpaidPersonDeletionMessage}</Text>
+                )}
               </SavedPersonDetails>
             ) : selectedPerson ? (
               <>
@@ -1066,6 +1127,13 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                   Earlier records are grouped by local name spelling and remain
                   separate from saved people.
                 </Text>
+                {deletedPersonRecords.length > 0 && (
+                  <Disclosure title="Records for deleted people">
+                    <View style={s.list}>
+                      {deletedPersonRecords.map(recordRow)}
+                    </View>
+                  </Disclosure>
+                )}
               </>
             )}
           </>
@@ -1231,6 +1299,57 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
       ) : (
         addPersonEditor
       )}
+      {editingPerson && selectedSavedPerson && (
+        <EditPersonSheet
+          key={selectedSavedPerson.id}
+          person={selectedSavedPerson}
+          busy={busy}
+          error={error}
+          onClose={() => {
+            if (saving.current) return;
+            setEditingPerson(false);
+            setError("");
+          }}
+          onSave={(details) =>
+            save(
+              (current) =>
+                editLocalPerson(current, selectedSavedPerson.id, details),
+              () => setEditingPerson(false),
+            )
+          }
+        />
+      )}
+      <Sheet
+        visible={confirmDelete && !!selectedSavedPerson}
+        title="Delete saved person?"
+        onClose={cancelPersonDeletion}
+        footer={
+          <>
+            <Button
+              title="Cancel"
+              secondary
+              disabled={busy}
+              onPress={cancelPersonDeletion}
+            />
+            <ContextAction
+              title={busy ? "Deleting…" : "Delete person"}
+              danger
+              disabled={busy}
+              onPress={() => void submitPersonDeletion()}
+            />
+          </>
+        }
+      >
+        <Text style={s.body}>
+          {selectedSavedPerson?.name} will be removed from Saved people and
+          vault rosters. Existing records and payment history will stay.
+        </Text>
+        {!!error && (
+          <Text accessibilityRole="alert" style={s.error}>
+            {error}
+          </Text>
+        )}
+      </Sheet>
       <Sheet
         visible={!!form && !managing && !personEditor}
         title={sheetTitle}
