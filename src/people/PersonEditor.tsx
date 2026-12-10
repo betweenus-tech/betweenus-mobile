@@ -55,11 +55,19 @@ export default function PersonEditor({
       setMessage(
         "Review this contact. Choose only the optional details you want to save.",
       );
-    } else
+      return;
+    }
+    if (contact) {
       setMessage(
-        result.message ||
-          "No contact selected. You can enter details yourself.",
+        result.status === "cancelled"
+          ? "No replacement contact selected."
+          : "Could not choose another contact. You can try again.",
       );
+      return;
+    }
+    setMessage(
+      result.message || "No contact selected. You can enter details yourself.",
+    );
   }
   async function save() {
     try {
@@ -87,7 +95,13 @@ export default function PersonEditor({
       </Text>
       {!!note && <Text style={s.small}>{note}</Text>}
       <Button
-        title={selecting ? "Opening phone contacts…" : "Choose phone contact"}
+        title={
+          selecting
+            ? "Opening phone contacts…"
+            : contact
+              ? "Choose another contact"
+              : "Choose phone contact"
+        }
         secondary
         disabled={selecting || busy}
         onPress={() => void pick()}
@@ -137,16 +151,6 @@ export default function PersonEditor({
               />
             ))}
           </View>
-          <Button
-            title="Use custom entry instead"
-            secondary
-            onPress={() => {
-              setSource("custom");
-              setContact(null);
-              setEmail("");
-              setPhone("");
-            }}
-          />
         </>
       ) : (
         <>
