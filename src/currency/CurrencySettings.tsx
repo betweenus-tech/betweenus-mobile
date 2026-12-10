@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
+import NativeMainCurrencyField from "./NativeMainCurrencyField";
 import {
   Button,
   ContextAction,
@@ -138,6 +139,11 @@ export function CurrencyField({
     </View>
   );
 }
+
+const MainCurrencyField =
+  Platform.OS === "ios" || Platform.OS === "android"
+    ? NativeMainCurrencyField
+    : CurrencyField;
 
 export default function CurrencySettings({
   settings,
@@ -319,7 +325,7 @@ export default function CurrencySettings({
             )}
           </>
         )}
-        <CurrencyField
+        <MainCurrencyField
           label="Main currency"
           value={settings.mainCurrency}
           onChange={(mainCurrency) =>
