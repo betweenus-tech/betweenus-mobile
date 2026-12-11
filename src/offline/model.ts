@@ -17,6 +17,7 @@ export type Payment = {
   amountMinor: number;
   createdAt: string;
   reversesId?: string;
+  source?: "archive";
 };
 export type Person = { id: string; name: string; isSelf: boolean };
 export type LocalRecord = {
@@ -105,13 +106,19 @@ export function addPayment(
   amountMinor: number,
   payments: Payment[],
   value: number,
+  source?: Payment["source"],
 ): Payment[] {
   validMinor(value);
   if (value > remaining(amountMinor, payments))
     throw new Error("Payment cannot exceed the remaining amount.");
   return [
     ...payments,
-    { id: id(), amountMinor: value, createdAt: new Date().toISOString() },
+    {
+      id: id(),
+      amountMinor: value,
+      createdAt: new Date().toISOString(),
+      ...(source && { source }),
+    },
   ];
 }
 export function undoPayment(payments: Payment[], paymentId: string): Payment[] {
@@ -247,6 +254,56 @@ export function eventUndo(
     },
   };
 }
+export function unpaidVaultSharesMinor(vault: Vault): bigint {
+  let total = 0n;
+  for (const event of vault.events) {
+    const shares = eventShares(event);
+    for (const person of event.participants) {
+      if (person.id !== event.payerId)
+        total += BigInt(
+          remaining(shares[person.id], historyFor(event, person.id)),
+        );
+    }
+  }
+  return total;
+}
+
+export function setVaultArchived(
+  ledger: Ledger,
+  vaultId: string,
+  archived: boolean,
+): Ledger {
+  const vault = ledger.vaults.find((item) => item.id === vaultId);
+  if (!vault) throw new Error("Vault not found.");
+  if (vault.archived === archived) return ledger;
+  const events = archived
+    ? vault.events.map((event) => {
+        const shares = eventShares(event);
+        const settlements: [string, Payment[]][] = [];
+        for (const person of event.participants) {
+          if (person.id === event.payerId) continue;
+          const history = historyFor(event, person.id);
+          const due = remaining(shares[person.id], history);
+          if (due > 0) {
+            settlements.push([
+              person.id,
+              addPayment(shares[person.id], history, due, "archive"),
+            ]);
+          }
+        }
+        return {
+          ...event,
+          payments: { ...event.payments, ...Object.fromEntries(settlements) },
+        };
+      })
+    : vault.events;
+  return {
+    ...ledger,
+    vaults: ledger.vaults.map((item) =>
+      item.id === vaultId ? { ...item, archived, events } : item,
+    ),
+  };
+}
 export function totals(ledger: Ledger) {
   let receivableMinor = 0,
     payableMinor = 0;
@@ -256,6 +313,7 @@ export function totals(ledger: Ledger) {
     else payableMinor += value;
   }
   for (const vault of ledger.vaults) {
+    if (vault.archived) continue;
     for (const event of vault.events) {
       const balance = eventBalances(event);
       receivableMinor += balance.receivableMinor;

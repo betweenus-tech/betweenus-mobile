@@ -1,6 +1,7 @@
+import { StackPage } from "../navigation/StackPage";
 import React, { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { Button, DetailPage, Field, Sheet, useUi } from "../offline/ui";
+import { Button, Field, useUi } from "../offline/ui";
 import { choosePhoneContact, type PhoneContact } from "./phoneContacts";
 import { matchingSavedPeople } from "./contactMatches";
 import {
@@ -282,25 +283,16 @@ export default function PersonEditor({
       )}
     </>
   );
-  if (backLabel)
-    return visible ? (
-      <DetailPage
-        title={title}
-        backLabel={backLabel}
-        onBack={close}
-        busy={busy}
-      >
-        {content}
-      </DetailPage>
-    ) : null;
   return (
-    <Sheet
+    <StackPage
+      busy={busy}
+      backLabel={backLabel}
       visible={visible}
       title={title}
       scrollKey={choosingMatch ? "matches" : "form"}
-      onClose={close}
+      onBack={close}
     >
       {content}
-    </Sheet>
+    </StackPage>
   );
 }

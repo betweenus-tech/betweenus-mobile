@@ -1,11 +1,15 @@
+import { StackPage } from "../navigation/StackPage";
 import React, { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { Platform, Pressable, Text, View } from "react-native";
-import NativeMainCurrencyField from "./NativeMainCurrencyField";
+import { Keyboard, Pressable, Text, View } from "react-native";
+import SettingsCurrencyField, {
+  CurrencyList,
+  CurrencySheet,
+  CurrencyRow,
+} from "./SettingsCurrencyField";
 import {
   Button,
   ContextAction,
-  Disclosure,
   Field,
   NavigationRow,
   useUi,
@@ -140,10 +144,12 @@ export function CurrencyField({
   );
 }
 
-const MainCurrencyField =
-  Platform.OS === "ios" || Platform.OS === "android"
-    ? NativeMainCurrencyField
-    : CurrencyField;
+function referenceFor(base: Currency, quote: Currency) {
+  return suggestions.find(
+    ({ quote: hint }) =>
+      hint.baseCurrency === base && hint.quoteCurrency === quote,
+  );
+}
 
 export default function CurrencySettings({
   settings,
@@ -157,14 +163,34 @@ export default function CurrencySettings({
   onRetry?: () => void;
 }) {
   const { s } = useUi();
-  const [editor, setEditor] = useState<"saved" | "suggestions" | null>(null);
+  const [editor, setEditor] = useState(false);
+  const [picker, setPicker] = useState<
+    "Base currency" | "Quote currency" | null
+  >(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [oldPair, setOldPair] = useState<string | null>(null);
   const [base, setBase] = useState<Currency>("USD");
   const [quoteCurrency, setQuoteCurrency] = useState<Currency>("AED");
   const [rate, setRate] = useState("");
-  const [suggestion, setSuggestion] = useState<Quote | null>(null);
+  const reference = referenceFor(base, quoteCurrency);
+  const savedPairs = new Set(
+    settings.rates.map((quote) =>
+      pairKey(quote.baseCurrency, quote.quoteCurrency),
+    ),
+  );
+  if (editor && oldPair) savedPairs.delete(oldPair);
+  function available(from: Currency, to: Currency) {
+    return from !== to && !savedPairs.has(pairKey(from, to));
+  }
+  const baseOptions = currencies.filter((from) =>
+    currencies.some((to) => available(from, to)),
+  );
+  const quoteOptions = currencies.filter((to) => available(base, to));
+  function selectQuote(from: Currency, preferred: Currency) {
+    if (available(from, preferred)) return preferred;
+    return currencies.find((to) => available(from, to));
+  }
 
   async function persist(next: Settings, onSaved?: () => void) {
     setError("");
@@ -178,43 +204,55 @@ export default function CurrencySettings({
       setWorking(false);
     }
   }
-  function edit(quote?: Quote, suggested = false) {
+  function edit(saved?: Quote) {
+    const initialBase =
+      saved?.baseCurrency ??
+      (baseOptions.includes("USD") ? "USD" : baseOptions[0]);
+    if (!initialBase) return;
+    const initialQuote =
+      saved?.quoteCurrency ??
+      selectQuote(
+        initialBase,
+        settings.mainCurrency === "USD" ? "AED" : settings.mainCurrency,
+      );
+    if (!initialQuote) return;
     setError("");
-    setOldPair(
-      quote && !suggested
-        ? pairKey(quote.baseCurrency, quote.quoteCurrency)
-        : null,
+    setOldPair(saved ? pairKey(initialBase, initialQuote) : null);
+    setBase(initialBase);
+    setQuoteCurrency(initialQuote);
+    setRate(
+      saved?.rate ?? referenceFor(initialBase, initialQuote)?.quote.rate ?? "",
     );
-    setBase(quote?.baseCurrency ?? "USD");
-    setQuoteCurrency(
-      quote?.quoteCurrency ??
-        (settings.mainCurrency === "USD" ? "AED" : settings.mainCurrency),
-    );
-    setRate(quote?.rate ?? "");
-    setSuggestion(suggested && quote ? quote : null);
-    setEditor(suggested ? "suggestions" : "saved");
+    setPicker(null);
+    setEditor(true);
+  }
+  function changePair(nextBase: Currency, nextQuote: Currency) {
+    setBase(nextBase);
+    setQuoteCurrency(nextQuote);
+    setRate(referenceFor(nextBase, nextQuote)?.quote.rate ?? "");
+    setError("");
   }
   const disabled = working || !!unavailable;
-  const replacedPair = pairKey(base, quoteCurrency);
-  const duplicate = settings.rates.some((saved) => {
-    const key = pairKey(saved.baseCurrency, saved.quoteCurrency);
-    return key !== oldPair && key === replacedPair;
-  });
   const saveRate = () => {
     const value = rate.trim();
-    const exactSuggestion =
-      suggestion?.baseCurrency === base &&
-      suggestion.quoteCurrency === quoteCurrency &&
-      suggestion.rate === value;
-    const next: Quote = exactSuggestion
-      ? suggestion
-      : {
-          baseCurrency: base,
-          quoteCurrency,
-          rate: value,
-          source: "manual",
-          asOf: new Date().toISOString(),
-        };
+    const original = settings.rates.find(
+      (saved) => oldPair === pairKey(saved.baseCurrency, saved.quoteCurrency),
+    );
+    const next: Quote =
+      original &&
+      original.baseCurrency === base &&
+      original.quoteCurrency === quoteCurrency &&
+      original.rate === value
+        ? original
+        : reference?.quote.rate === value
+          ? reference.quote
+          : {
+              baseCurrency: base,
+              quoteCurrency,
+              rate: value,
+              source: "manual",
+              asOf: new Date().toISOString(),
+            };
     void persist(
       {
         ...settings,
@@ -226,68 +264,69 @@ export default function CurrencySettings({
           next,
         ],
       },
-      () => setEditor(null),
+      () => setEditor(false),
     );
   };
-  const rateEditor = editor && (
-    <View style={s.card}>
-      <Text accessibilityRole="header" style={s.cardTitle}>
-        {oldPair ? "Edit exchange rate" : "Add exchange rate"}
-      </Text>
-      <CurrencyField
-        label="Base currency"
-        value={base}
-        onChange={setBase}
-        disabled={working}
-      />
-      <CurrencyField
-        label="Quote currency"
-        value={quoteCurrency}
-        onChange={setQuoteCurrency}
-        disabled={working}
-      />
+  const rateEditor = (
+    <StackPage
+      title={oldPair ? "Edit exchange rate" : "Add exchange rate"}
+      visible={editor}
+      busy={working}
+      onBack={() => {
+        setEditor(false);
+        setError("");
+      }}
+    >
+      {!oldPair && (
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <CurrencyRow
+            compact
+            label="Base currency"
+            value={base}
+            disabled={disabled}
+            onPress={() => {
+              Keyboard.dismiss();
+              setPicker("Base currency");
+            }}
+          />
+          <CurrencyRow
+            compact
+            label="Quote currency"
+            value={quoteCurrency}
+            disabled={disabled}
+            onPress={() => {
+              Keyboard.dismiss();
+              setPicker("Quote currency");
+            }}
+          />
+        </View>
+      )}
       <Field
         label={`1 ${base} = how many ${quoteCurrency}?`}
         value={rate}
         onChangeText={setRate}
         keyboardType="decimal-pad"
-        editable={!working}
+        editable={!disabled}
       />
-      <Text style={s.body}>
-        {base === "USD" || quoteCurrency === "USD"
-          ? "USD reference rate"
-          : "Custom pair"}{" "}
-        · {base} to {quoteCurrency}
-      </Text>
+      {reference && (
+        <Text style={s.small}>
+          Suggestion: 1 {base} = {reference.quote.rate} {quoteCurrency}
+        </Text>
+      )}
       {!!error && (
         <Text style={s.error} accessibilityRole="alert">
           {error}
         </Text>
       )}
-      {duplicate && (
-        <Text style={s.error} accessibilityRole="alert">
-          This pair already has a saved rate. Edit it to replace the quote.
-        </Text>
-      )}
-      <View style={s.row}>
-        <Button
-          title="Save rate"
-          disabled={disabled || duplicate}
-          onPress={saveRate}
-        />
-        <ContextAction
-          title="Cancel rate edit"
-          disabled={working}
-          onPress={() => {
-            setEditor(null);
-            setError("");
-          }}
-        />
-      </View>
+      <Button
+        title="Save rate"
+        disabled={disabled || !available(base, quoteCurrency)}
+        onPress={saveRate}
+      />
       {oldPair && (
-        <ContextAction
-          danger
-          title="Remove rate"
+        <Button
+          destructive
+          title="Delete rate"
           disabled={disabled}
           onPress={() => {
             void persist(
@@ -299,132 +338,99 @@ export default function CurrencySettings({
                     oldPair,
                 ),
               },
-              () => setEditor(null),
+              () => setEditor(false),
             );
           }}
         />
       )}
-    </View>
+      {picker && (
+        <CurrencySheet
+          visible
+          title={picker}
+          closeLabel="Close currency list"
+          onClose={() => setPicker(null)}
+        >
+          <CurrencyList
+            value={picker === "Base currency" ? base : quoteCurrency}
+            options={picker === "Base currency" ? baseOptions : quoteOptions}
+            onSelect={(code) => {
+              if (picker === "Base currency" && code !== base) {
+                const quote = selectQuote(code, quoteCurrency);
+                if (quote) changePair(code, quote);
+              } else if (
+                picker === "Quote currency" &&
+                code !== quoteCurrency
+              ) {
+                changePair(base, code);
+              }
+              setPicker(null);
+            }}
+          />
+        </CurrencySheet>
+      )}
+    </StackPage>
   );
   return (
-    <>
-      <View style={{ gap: 8 }}>
-        <Text accessibilityRole="header" style={s.section}>
-          Currency
-        </Text>
-        {!!unavailable && (
-          <>
-            <Text style={s.body} accessibilityRole="alert">
-              {unavailable}
-            </Text>
-            {!!onRetry && (
-              <ContextAction
-                title="Reload currency settings"
-                onPress={onRetry}
-              />
-            )}
-          </>
-        )}
-        <MainCurrencyField
-          label="Main currency"
-          value={settings.mainCurrency}
-          onChange={(mainCurrency) =>
-            void persist({ ...settings, mainCurrency })
-          }
-          disabled={disabled}
-        />
-        <Text style={s.small}>
-          Totals estimate outstanding balances using your saved rates.
-        </Text>
-        {!!error && (
-          <Text
-            style={s.error}
-            accessibilityRole={editor ? undefined : "alert"}
-          >
-            {error}
+    <View style={{ gap: 12 }}>
+      <Text accessibilityRole="header" style={s.section}>
+        Vault
+      </Text>
+      {!!unavailable && (
+        <>
+          <Text style={s.body} accessibilityRole="alert">
+            {unavailable}
           </Text>
-        )}
-        <Disclosure
-          title="Exchange rates"
-          summary={`${settings.rates.length} saved`}
-        >
-          {settings.rates.length ? (
-            <View style={s.list}>
-              {settings.rates.map((quote, index) => {
-                const key = pairKey(quote.baseCurrency, quote.quoteCurrency);
-                const sourceName =
-                  quote.source === "suggested"
-                    ? suggestions.find(
-                        ({ quote: hint }) =>
-                          hint.baseCurrency === quote.baseCurrency &&
-                          hint.quoteCurrency === quote.quoteCurrency,
-                      )?.sourceName
-                    : undefined;
-                return (
-                  <React.Fragment key={key}>
-                    {index > 0 && <View style={s.line} />}
-                    <NavigationRow
-                      title={rateLabel(quote)}
-                      subtitle={`${sourceName ?? (quote.source === "manual" ? "Manual" : "Suggested")} · As of ${quote.asOf.slice(0, 10)}`}
-                      accessibilityLabel={`Edit ${quote.baseCurrency}/${quote.quoteCurrency} rate`}
-                      disabled={disabled || !!editor}
-                      onPress={() => edit(quote)}
-                    />
-                    {editor === "saved" && oldPair === key && rateEditor}
-                  </React.Fragment>
-                );
-              })}
-            </View>
-          ) : (
-            <Text style={s.small}>No exchange rates saved.</Text>
+          {!!onRetry && (
+            <ContextAction title="Reload currency settings" onPress={onRetry} />
           )}
-          {editor === "saved" && !oldPair ? (
-            rateEditor
-          ) : (
-            <ContextAction
-              title="Add exchange rate"
-              icon="add"
-              disabled={disabled || !!editor}
-              onPress={() => edit()}
-            />
-          )}
-        </Disclosure>
-        <Disclosure title="Reference rate suggestions" summary="Currency pegs">
-          <Text style={s.small}>
-            Peg reference rates. Your bank’s rate may differ.
-          </Text>
-          <View style={s.list}>
-            {suggestions.map(({ quote, sourceName }, index) => {
-              const key = pairKey(quote.baseCurrency, quote.quoteCurrency);
-              const exists = settings.rates.some(
-                (saved) =>
-                  pairKey(saved.baseCurrency, saved.quoteCurrency) ===
-                  pairKey(quote.baseCurrency, quote.quoteCurrency),
-              );
-              return (
-                <React.Fragment key={key}>
-                  {index > 0 && <View style={s.line} />}
-                  <NavigationRow
-                    title={rateLabel(quote)}
-                    subtitle={`${sourceName} · Verified ${quote.asOf.slice(0, 10)}${exists ? " · Saved" : ""}`}
-                    accessibilityLabel={`${exists ? "Saved" : "Use"} ${quote.baseCurrency}/${quote.quoteCurrency} reference rate`}
-                    disabled={disabled || exists || !!editor}
-                    onPress={() => edit(quote, true)}
-                  />
-                  {editor === "suggestions" &&
-                    suggestion &&
-                    pairKey(
-                      suggestion.baseCurrency,
-                      suggestion.quoteCurrency,
-                    ) === key &&
-                    rateEditor}
-                </React.Fragment>
-              );
-            })}
-          </View>
-        </Disclosure>
-      </View>
-    </>
+        </>
+      )}
+      <SettingsCurrencyField
+        label="Main currency"
+        value={settings.mainCurrency}
+        onChange={(mainCurrency) => void persist({ ...settings, mainCurrency })}
+        disabled={disabled}
+      />
+      <Text style={s.small}>
+        Totals estimate outstanding balances using your saved rates.
+      </Text>
+      {!!error && !editor && (
+        <Text style={s.error} accessibilityRole="alert">
+          {error}
+        </Text>
+      )}
+      <Text accessibilityRole="header" style={s.cardTitle}>
+        Exchange rates
+      </Text>
+      {settings.rates.length ? (
+        <View style={s.list}>
+          {settings.rates.map((quote, index) => {
+            const key = pairKey(quote.baseCurrency, quote.quoteCurrency);
+            return (
+              <React.Fragment key={key}>
+                {index > 0 && <View style={s.line} />}
+                <NavigationRow
+                  title={rateLabel(quote)}
+                  subtitle={`${quote.source === "manual" ? "Manual" : "Suggestion"} · As of ${quote.asOf.slice(0, 10)}`}
+                  accessibilityLabel={`Edit ${quote.baseCurrency}/${quote.quoteCurrency} rate`}
+                  disabled={disabled || editor}
+                  onPress={() => edit(quote)}
+                />
+              </React.Fragment>
+            );
+          })}
+        </View>
+      ) : (
+        <Text style={s.small}>No exchange rates saved.</Text>
+      )}
+      <ContextAction
+        title="Add exchange rate"
+        icon="add"
+        disabled={disabled || editor || !baseOptions.length}
+        onPress={() => edit()}
+      />
+      {rateEditor}
+    </View>
   );
 }
 

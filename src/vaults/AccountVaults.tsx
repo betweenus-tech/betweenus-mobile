@@ -1,18 +1,17 @@
+import { StackPage } from "../navigation/StackPage";
 import { CurrencyField } from "../currency/CurrencySettings";
 import { LEGACY_CURRENCY, money, type Currency } from "../currency/model";
 import React, { useEffect, useRef, useState } from "react";
-import { BackHandler, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import AccountEvents from "../events/AccountEvents";
 import { request, type Balance } from "../api";
 import {
   Button,
   Choice,
   ContextAction,
-  DetailPage,
   Disclosure,
   Field,
   NavigationRow,
-  Sheet,
   useUi,
 } from "../offline/ui";
 import PersonEditor, {
@@ -67,7 +66,7 @@ export default function AccountVaults({
   createRevision = 0,
   onLedgerChanged,
   onMemberPageActive,
-  onNavigate,
+  onCancelHomeCreate,
 }: {
   token: string;
   ownerId: string;
@@ -79,7 +78,7 @@ export default function AccountVaults({
   createRevision?: number;
   onLedgerChanged?: () => void;
   onMemberPageActive: (active: boolean) => void;
-  onNavigate?: () => void;
+  onCancelHomeCreate?: () => void;
 }) {
   const { s } = useUi();
   const [vaults, setVaults] = useState<Vault[]>([]);
@@ -177,10 +176,6 @@ export default function AccountVaults({
     return () => onMemberPageActive(false);
   }, [managing, onMemberPageActive]);
 
-  const addingMember = managing && personEditor;
-  useEffect(() => {
-    onNavigate?.();
-  }, [selectedEventId, managing, addingMember]);
   const previousRoot = useRef(rootRevision);
   useEffect(() => {
     if (previousRoot.current === rootRevision) return;
@@ -202,7 +197,8 @@ export default function AccountVaults({
     detailRequest.current++;
     setSelectedEventId(null);
     showDetail(null);
-    void loadList();
+    if (launchedFromHome.current) onCancelHomeCreate?.();
+    else void loadList();
   }
 
   function backFromManageMembers() {
@@ -216,36 +212,13 @@ export default function AccountVaults({
     }
   }
 
-  useEffect(() => {
-    if (!detail || creating || editingCurrency || (personEditor && !managing))
-      return;
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      () => {
-        if (!busy) {
-          if (managing) backFromManageMembers();
-          else if (selectedEventId) setSelectedEventId(null);
-          else backToList();
-        }
-        return true;
-      },
-    );
-    return () => subscription.remove();
-  }, [
-    detail,
-    selectedEventId,
-    creating,
-    managing,
-    editingCurrency,
-    personEditor,
-    busy,
-  ]);
-
+  const launchedFromHome = useRef(false);
   const previousCreate = useRef(0);
   useEffect(() => {
     if (!createRevision || previousCreate.current === createRevision) return;
     previousCreate.current = createRevision;
     beginCreate();
+    launchedFromHome.current = true;
   }, [createRevision]);
 
   async function openDetail(id: string) {
@@ -260,7 +233,6 @@ export default function AccountVaults({
         latest.current.token,
       );
       if (current(generation, owner) && sequence === detailRequest.current) {
-        if (detail?.vault.id !== id) onNavigate?.();
         showDetail(result);
         setVaults((previous) =>
           previous.map((item) =>
@@ -277,6 +249,7 @@ export default function AccountVaults({
     }
   }
   function beginCreate() {
+    launchedFromHome.current = false;
     setTitle("");
     setKind("permanent");
     setCurrency(mainCurrency);
@@ -503,49 +476,40 @@ export default function AccountVaults({
     />
   );
   const vaultContent = (
-    <View style={{ gap: 18, display: managing ? "none" : "flex" }}>
-      {detail ? (
-        <>
-          {!selectedEventId && (
-            <>
-              <ContextAction
-                title="Back to vaults"
-                icon="chevron-back"
-                disabled={busy}
-                onPress={backToList}
-              />
-              <View style={{ gap: 4 }}>
-                <Text accessibilityRole="header" style={s.title}>
-                  {detail.vault.title}
-                </Text>
-                <Text style={s.small}>
-                  {detail.vault.kind === "permanent"
-                    ? "Permanent"
-                    : "Temporary"}{" "}
-                  vault · {detail.vault.currency ?? LEGACY_CURRENCY}
-                  {detail.vault.archived ? " · Archived" : ""}
-                </Text>
-              </View>
-              {!!detail.vault.balances?.length && (
-                <View style={s.card}>
-                  <Text accessibilityRole="header" style={s.cardTitle}>
-                    Outstanding balances
+    <View style={{ gap: 18 }}>
+      {detail && (
+        <StackPage
+          key={detail.vault.id}
+          kind="detail"
+          title={detail.vault.title}
+          backLabel={
+            launchedFromHome.current ? "Back to Home" : "Back to vaults"
+          }
+          busy={busy}
+          onBack={backToList}
+        >
+          <Text style={s.small}>
+            {detail.vault.kind === "permanent" ? "Permanent" : "Temporary"}{" "}
+            vault · {detail.vault.currency ?? LEGACY_CURRENCY}
+            {detail.vault.archived ? " · Archived" : ""}
+          </Text>
+          {!!detail.vault.balances?.length && (
+            <View style={s.card}>
+              <Text accessibilityRole="header" style={s.cardTitle}>
+                Outstanding balances
+              </Text>
+              {detail.vault.balances.map((balance) => (
+                <View key={balance.currency} style={s.row}>
+                  <Text style={s.label}>
+                    Owed to you ·{" "}
+                    {money(balance.receivableMinor, balance.currency)}
                   </Text>
-                  {detail.vault.balances.map((balance) => (
-                    <View key={balance.currency} style={s.row}>
-                      <Text style={s.label}>
-                        Owed to you ·{" "}
-                        {money(balance.receivableMinor, balance.currency)}
-                      </Text>
-                      <Text style={s.label}>
-                        You owe ·{" "}
-                        {money(balance.payableMinor, balance.currency)}
-                      </Text>
-                    </View>
-                  ))}
+                  <Text style={s.label}>
+                    You owe · {money(balance.payableMinor, balance.currency)}
+                  </Text>
                 </View>
-              )}
-            </>
+              ))}
+            </View>
           )}
           <AccountEvents
             token={token}
@@ -584,72 +548,78 @@ export default function AccountVaults({
               onLedgerChanged?.();
             }}
           />
-          {!selectedEventId && (
-            <>
-              <Disclosure
-                key={`${detail.vault.id}-members`}
-                title="Vault members"
-                summary={`${detail.members.length} saved`}
-              >
+          <Disclosure
+            key={`${detail.vault.id}-members`}
+            title="Vault members"
+            summary={`${detail.members.length} saved`}
+          >
+            <Text style={s.small}>
+              Members are suggested for future expenses. Adding someone does not
+              grant access or send an invitation.
+            </Text>
+            {!detail.members.length && (
+              <Text style={s.small}>No saved members yet.</Text>
+            )}
+            {detail.members.map((person, index) => (
+              <View key={person.id} style={s.history}>
+                <Text style={s.label}>{person.name}</Text>
                 <Text style={s.small}>
-                  Members are suggested for future expenses. Adding someone does
-                  not grant access or send an invitation.
+                  {person.email || person.phone || `Saved person ${index + 1}`}
                 </Text>
-                {!detail.members.length && (
-                  <Text style={s.small}>No saved members yet.</Text>
-                )}
-                {detail.members.map((person, index) => (
-                  <View key={person.id} style={s.history}>
-                    <Text style={s.label}>{person.name}</Text>
-                    <Text style={s.small}>
-                      {person.email ||
-                        person.phone ||
-                        `Saved person ${index + 1}`}
-                    </Text>
-                  </View>
-                ))}
-                {!detail.vault.archived && (
-                  <ContextAction
-                    title="Manage members"
-                    disabled={busy}
-                    onPress={() => {
-                      setSelectedIds([...detail.vault.memberIds]);
-                      setDraftError("");
-                      setManaging(true);
-                    }}
-                  />
-                )}
-              </Disclosure>
-              <Disclosure
-                key={`${detail.vault.id}-history`}
-                title="Membership history"
-                summary={`${detail.history.length} entries`}
-              >
-                {detail.history.map((entry) => (
-                  <View key={entry.id} style={s.history}>
-                    <Text style={s.label}>
-                      {entry.action === "created"
-                        ? "Vault created"
-                        : entry.action === "member_added"
-                          ? "Member added"
-                          : entry.action === "member_removed"
-                            ? "Member removed"
-                            : entry.action === "currency_changed"
-                              ? "Vault currency changed"
-                              : entry.action === "archived"
-                                ? "Vault archived"
-                                : "Vault reactivated"}
-                    </Text>
-                    <Text style={s.small}>
-                      {new Date(entry.createdAt).toLocaleString()}
-                    </Text>
-                  </View>
-                ))}
-              </Disclosure>
-            </>
+              </View>
+            ))}
+            {!detail.vault.archived && (
+              <ContextAction
+                title="Manage members"
+                disabled={busy}
+                onPress={() => {
+                  setSelectedIds([...detail.vault.memberIds]);
+                  setDraftError("");
+                  setManaging(true);
+                }}
+              />
+            )}
+          </Disclosure>
+          <Disclosure
+            key={`${detail.vault.id}-history`}
+            title="Membership history"
+            summary={`${detail.history.length} entries`}
+          >
+            {detail.history.map((entry) => (
+              <View key={entry.id} style={s.history}>
+                <Text style={s.label}>
+                  {entry.action === "created"
+                    ? "Vault created"
+                    : entry.action === "member_added"
+                      ? "Member added"
+                      : entry.action === "member_removed"
+                        ? "Member removed"
+                        : entry.action === "currency_changed"
+                          ? "Vault currency changed"
+                          : entry.action === "archived"
+                            ? "Vault archived"
+                            : "Vault reactivated"}
+                </Text>
+                <Text style={s.small}>
+                  {new Date(entry.createdAt).toLocaleString()}
+                </Text>
+              </View>
+            ))}
+          </Disclosure>
+          {!!error && (
+            <Text accessibilityRole="alert" style={s.error}>
+              {error}
+            </Text>
           )}
-        </>
-      ) : (
+          <ContextAction
+            title="Reload vault"
+            icon="refresh"
+            disabled={loading || busy}
+            onPress={() => void openDetail(detail.vault.id)}
+          />
+        </StackPage>
+      )}
+      {!createRevision && (
         <>
           <View style={s.rowBetween}>
             <View style={{ flex: 1, gap: 4 }}>
@@ -697,21 +667,21 @@ export default function AccountVaults({
           {error}
         </Text>
       )}
-      {!selectedEventId && (
+      {!createRevision && (
         <ContextAction
-          title={detail ? "Reload vault" : "Refresh vaults"}
+          title="Refresh vaults"
           icon="refresh"
           disabled={loading || busy}
-          onPress={() =>
-            void (detail ? openDetail(detail.vault.id) : loadList())
-          }
+          onPress={() => void loadList()}
         />
       )}
-      <Sheet
-        visible={creating && !personEditor}
+      <StackPage
+        busy={busy}
+        visible={creating}
         title="Create vault"
-        onClose={() => {
-          if (!busy) setCreating(false);
+        onBack={() => {
+          setCreating(false);
+          if (launchedFromHome.current) onCancelHomeCreate?.();
         }}
       >
         <Field
@@ -760,12 +730,13 @@ export default function AccountVaults({
           disabled={busy}
           onPress={() => void saveVault()}
         />
-      </Sheet>
-      <Sheet
+      </StackPage>
+      <StackPage
+        busy={busy}
         visible={editingCurrency}
         title="Change vault currency"
-        onClose={() => {
-          if (!busy) setEditingCurrency(false);
+        onBack={() => {
+          setEditingCurrency(false);
         }}
       >
         <CurrencyField
@@ -784,7 +755,7 @@ export default function AccountVaults({
           disabled={busy}
           onPress={() => void saveCurrency()}
         />
-      </Sheet>
+      </StackPage>
     </View>
   );
   return (
@@ -802,8 +773,8 @@ export default function AccountVaults({
         busy={busy}
         error={personError}
       />
-      {managing && !personEditor && (
-        <DetailPage
+      {managing && (
+        <StackPage
           title="Manage members"
           backLabel="Back to vault"
           onBack={backFromManageMembers}
@@ -824,7 +795,7 @@ export default function AccountVaults({
             disabled={busy}
             onPress={() => void saveRoster()}
           />
-        </DetailPage>
+        </StackPage>
       )}
     </>
   );

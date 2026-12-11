@@ -125,7 +125,7 @@ async function main() {
       await expect(page.locator("html")).toHaveCSS("color-scheme", value);
       await expect(page.locator("html")).toHaveCSS(
         "background-color",
-        value === "dark" ? "rgb(16, 27, 23)" : "rgb(247, 248, 243)",
+        value === "dark" ? "rgb(9, 11, 11)" : "rgb(242, 243, 245)",
       );
     }
     const appearance = (name) =>
@@ -162,7 +162,7 @@ async function main() {
     }
     async function bottomTabs(mode, theme) {
       const tablist = page.getByRole("tablist");
-      const color = theme === "dark" ? "rgb(20, 34, 28)" : "rgb(253, 254, 251)";
+      const color = theme === "dark" ? "rgb(9, 11, 11)" : "rgb(242, 243, 245)";
       await expect(tablist).toHaveCSS("padding-bottom", "4px");
       await expect(tablist).toHaveCSS("background-color", color);
       for (const name of ["Home", "People", "Vaults", "Settings"]) {
@@ -185,7 +185,7 @@ async function main() {
         );
         assert.equal(
           viewportBottom - buttonBottom,
-          4,
+          8,
           `${mode} ${theme} ${name} tab clearance`,
         );
         if (name === "People") await screenshot(`${mode}-tabs-${theme}`);
@@ -201,9 +201,10 @@ async function main() {
     await selected("System");
     await tab("People");
     await button("+ Add person").click();
-    await expect(sheet).toBeVisible();
+    await expect(page.getByTestId("form-page")).toBeVisible();
+    await expect(sheet).toBeHidden();
     await screenshot("offline-person-dark-320");
-    await button("Close details").click();
+    await button("Back").click();
     await tab("Vaults");
     await page.getByText("Training", { exact: true }).click();
     await page.getByRole("button", { name: /^Vault members ·/ }).click();
@@ -323,7 +324,7 @@ async function main() {
     await scheme("dark");
     await expect(field("Borrower email")).toHaveValue("friend@example.com");
     await screenshot("account-debt-dark-430");
-    await button("Close").click();
+    await button("Back").click();
     await tab("Settings");
     await appearance("Light").click();
     await scheme("light");

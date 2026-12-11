@@ -47,7 +47,7 @@ Issue intake applies to local and published work, including distinct bugs discov
 
 ## Mobile product quality
 
-- Design for iOS and Android first. Respect safe areas, keyboard avoidance, small screens, scrolling and Android back behavior. Primary sections should use familiar, labelled bottom tabs; create/edit flows belong in sheets or routed screens. Preserve existing navigation outside an explicitly scoped UX change.
+- Design for iOS and Android first. Respect safe areas, keyboard avoidance, small screens, scrolling and Android back behavior. Primary sections use labelled bottom tabs. For drill-down details, create/edit forms and full-page selectors, use the shared `StackPage` and keep the presenting screen mounted. Back must restore its scroll position, selections, expanded sections and drafts. Read the [mobile navigation skill](.agents/skills/mobile-navigation/SKILL.md) when adding or changing navigation.
 - Make controls accessible: useful labels and roles, visible focus, readable contrast, adequate touch targets, and clear loading, empty, validation and recovery states. Check screen-reader and text-size behavior when changing the relevant UI.
 - Keep domain rules outside rendering. Use integer currency minor units, validate input at boundaries, preserve deterministic split remainders, and exclude the payer's own share from receivables. Prevent overpayment and retain correction history.
 - Offline mode must remain usable without registration or network requests. Load account/auth code only after account-mode selection. Never upload or mix device-only records without an explicit user-authorized flow. Do not add pretend payment, notification or subscription success states.

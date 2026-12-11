@@ -1,7 +1,8 @@
+import { StackPage } from "../navigation/StackPage";
 import type { ContactDirectoryStatus } from "../people/PersonEditor";
 import { amountInput, LEGACY_CURRENCY, type Currency } from "../currency/model";
 import React, { useEffect, useRef, useState } from "react";
-import { BackHandler, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { amountToMinor, ApiRequestError, money, request } from "../api";
 import {
@@ -85,17 +86,6 @@ export default function AccountEvents(props: AccountEventsProps) {
   const [amount, setAmount] = useState(""),
     [paymentError, setPaymentError] = useState("");
   const [addedPeople, setAddedPeople] = useState<SavedPerson[]>([]);
-  useEffect(() => {
-    if (!paying) return;
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      () => {
-        if (!lock.current) setPaying(null);
-        return true;
-      },
-    );
-    return () => subscription.remove();
-  }, [paying]);
   const allPeople = [
     ...people,
     ...addedPeople.filter((p) => !people.some((item) => item.id === p.id)),
@@ -455,10 +445,11 @@ export default function AccountEvents(props: AccountEventsProps) {
   }
 
   const paymentEditor = paying && (
-    <View style={s.card}>
-      <Text accessibilityRole="header" style={s.label}>
-        Record payment · {participantName(paying)}
-      </Text>
+    <StackPage
+      title={`Record payment · ${participantName(paying)}`}
+      busy={busy}
+      onBack={() => setPaying(null)}
+    >
       <Text style={s.small}>
         Remaining {money(paying.remainingMinor, paymentCurrency)}. Records a
         payment already made.
@@ -494,55 +485,77 @@ export default function AccountEvents(props: AccountEventsProps) {
           disabled={busy || (vault.archived && !pending)}
           onPress={() => void savePayment()}
         />
-        <ContextAction
-          title="Cancel payment"
-          disabled={busy}
-          onPress={() => setPaying(null)}
-        />
       </View>
+    </StackPage>
+  );
+  const pendingNotice = pending && !wizard && !paying && (
+    <View style={s.card}>
+      <Text accessibilityRole="alert" style={s.cardTitle}>
+        {pending.kind === "event"
+          ? "Expense save unconfirmed"
+          : "Payment save unconfirmed"}
+      </Text>
+      <Text style={s.body}>
+        {pending.kind === "event"
+          ? `${pending.body.title} · ${money(pending.body.totalMinor, pending.body.currency)}`
+          : `${pending.eventTitle} · ${pending.participantName} · ${money(pending.body.amountMinor, pending.currency ?? vaultCurrency)}`}
+      </Text>
+      <Text style={s.small}>
+        Retry the original request to confirm it or finish saving it. Then you
+        can record a new expense or payment.
+      </Text>
+      <Button
+        title={pending.kind === "event" ? "Retry event save" : "Retry payment"}
+        disabled={busy}
+        onPress={() => void submitMoney(pending)}
+      />
     </View>
+  );
+  const status = (
+    <>
+      {vault.archived && (
+        <Text style={s.body}>
+          This vault is archived. Outstanding balances and history are retained.
+          Reactivate it from the event list before recording new expenses or
+          payments.
+        </Text>
+      )}
+      {loading && (
+        <Text accessibilityRole="status" style={s.body}>
+          Loading expenses…
+        </Text>
+      )}
+      {!!error && (!paying || error !== paymentError) && (
+        <Text accessibilityRole="alert" style={s.error}>
+          {error}
+        </Text>
+      )}
+      <ContextAction
+        title={selectedEventId ? "Reload event" : "Refresh expenses"}
+        icon="refresh"
+        disabled={busy || loading}
+        onPress={() =>
+          void (selectedEventId ? loadDetail(selectedEventId) : loadList())
+        }
+      />
+    </>
   );
   return (
     <View style={{ gap: 16 }}>
-      {pending && !wizard && !paying && (
-        <View style={s.card}>
-          <Text accessibilityRole="alert" style={s.cardTitle}>
-            {pending.kind === "event"
-              ? "Expense save unconfirmed"
-              : "Payment save unconfirmed"}
-          </Text>
-          <Text style={s.body}>
-            {pending.kind === "event"
-              ? `${pending.body.title} · ${money(pending.body.totalMinor, pending.body.currency)}`
-              : `${pending.eventTitle} · ${pending.participantName} · ${money(pending.body.amountMinor, pending.currency ?? vaultCurrency)}`}
-          </Text>
-          <Text style={s.small}>
-            Retry the original request to confirm it or finish saving it. Then
-            you can record a new expense or payment.
-          </Text>
-          <Button
-            title={
-              pending.kind === "event" ? "Retry event save" : "Retry payment"
-            }
-            disabled={busy}
-            onPress={() => void submitMoney(pending)}
-          />
-        </View>
-      )}
-      {selectedEventId ? (
-        <>
-          <ContextAction
-            title="Back to vault"
-            icon="chevron-back"
-            disabled={busy}
-            onPress={() => latest.current.onSelectEvent(null)}
-          />
+      {pendingNotice}
+      {selectedEventId && (
+        <StackPage
+          key={selectedEventId}
+          kind="detail"
+          title={visibleEvent?.title ?? "Event details"}
+          backLabel="Back to vault"
+          busy={busy}
+          onBack={() => latest.current.onSelectEvent(null)}
+        >
+          {pendingNotice}
           {visibleEvent && (
             <>
               <View style={{ gap: 4 }}>
-                <Text accessibilityRole="header" style={s.title}>
-                  {visibleEvent.title}
-                </Text>
                 <Text style={s.body}>
                   {visibleEvent.date} ·{" "}
                   {visibleEvent.splitMode === "manual"
@@ -660,9 +673,6 @@ export default function AccountEvents(props: AccountEventsProps) {
                             />
                           )}
                       </View>
-                      {editing && (
-                        <View style={{ padding: 10 }}>{paymentEditor}</View>
-                      )}
                     </React.Fragment>
                   );
                 })}
@@ -721,101 +731,76 @@ export default function AccountEvents(props: AccountEventsProps) {
               </Disclosure>
             </>
           )}
-        </>
-      ) : (
-        <>
-          <View style={[s.row, { justifyContent: "space-between" }]}>
-            <Text accessibilityRole="header" style={s.section}>
-              {loading && !events.length
-                ? "Events"
-                : `Events · ${events.length}`}
-            </Text>
-            {!vault.archived && (
-              <ContextAction
-                title="Add event expense"
-                icon="add"
-                disabled={busy || !!pending}
-                onPress={() => {
-                  setWizardError("");
-                  setWizard(true);
-                }}
-              />
-            )}
-          </View>
-          {!loading && !events.length && !error && (
-            <Text style={s.body}>No saved expenses yet.</Text>
-          )}
-          {!!events.length && (
-            <View style={s.list}>
-              {events.map((item, index) => {
-                const { receivableMinor, payableMinor } = item.balance;
-                const outstanding = [
-                  receivableMinor
-                    ? `Owed to you ${money(receivableMinor, item.currency)}`
-                    : null,
-                  payableMinor
-                    ? `You owe ${money(payableMinor, item.currency)}`
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ");
-                return (
-                  <React.Fragment key={item.id}>
-                    {index > 0 && <View style={s.line} />}
-                    <NavigationRow
-                      title={item.title}
-                      subtitle={`${item.date} · ${outstanding || "Settled"}`}
-                      trailing={money(item.totalMinor, item.currency)}
-                      accessibilityLabel={`Open event ${item.title}, ${item.date}, total ${money(item.totalMinor, item.currency)}, ${outstanding || "Settled"}`}
-                      disabled={busy}
-                      onPress={() => latest.current.onSelectEvent(item.id)}
-                    />
-                  </React.Fragment>
-                );
-              })}
-            </View>
-          )}
-          <Disclosure
-            title="Vault settings"
-            summary={vault.archived ? "Archived" : "Active"}
-          >
-            {props.vaultCurrencyActions}
-            <Text style={s.small}>
-              Archiving retains all expenses, balances and payment history.
-            </Text>
+          {status}
+        </StackPage>
+      )}
+      <>
+        <View style={[s.row, { justifyContent: "space-between" }]}>
+          <Text accessibilityRole="header" style={s.section}>
+            {loading && !events.length ? "Events" : `Events · ${events.length}`}
+          </Text>
+          {!vault.archived && (
             <ContextAction
-              title={vault.archived ? "Reactivate vault" : "Archive vault"}
-              disabled={busy}
-              onPress={() => void setArchived(!vault.archived)}
+              title="Add event expense"
+              icon="add"
+              disabled={busy || !!pending}
+              onPress={() => {
+                setWizardError("");
+                setWizard(true);
+              }}
             />
-          </Disclosure>
-        </>
-      )}
-      {vault.archived && (
-        <Text style={s.body}>
-          This vault is archived. Outstanding balances and history are retained.
-          Reactivate it from the event list before recording new expenses or
-          payments.
-        </Text>
-      )}
-      {loading && (
-        <Text accessibilityRole="status" style={s.body}>
-          Loading expenses…
-        </Text>
-      )}
-      {!!error && (!paying || error !== paymentError) && (
-        <Text accessibilityRole="alert" style={s.error}>
-          {error}
-        </Text>
-      )}
-      <ContextAction
-        title={selectedEventId ? "Reload event" : "Refresh expenses"}
-        icon="refresh"
-        disabled={busy || loading}
-        onPress={() =>
-          void (selectedEventId ? loadDetail(selectedEventId) : loadList())
-        }
-      />
+          )}
+        </View>
+        {!loading && !events.length && !error && (
+          <Text style={s.body}>No saved expenses yet.</Text>
+        )}
+        {!!events.length && (
+          <View style={s.list}>
+            {events.map((item, index) => {
+              const { receivableMinor, payableMinor } = item.balance;
+              const outstanding = [
+                receivableMinor
+                  ? `Owed to you ${money(receivableMinor, item.currency)}`
+                  : null,
+                payableMinor
+                  ? `You owe ${money(payableMinor, item.currency)}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <React.Fragment key={item.id}>
+                  {index > 0 && <View style={s.line} />}
+                  <NavigationRow
+                    title={item.title}
+                    subtitle={`${item.date} · ${outstanding || "Settled"}`}
+                    trailing={money(item.totalMinor, item.currency)}
+                    accessibilityLabel={`Open event ${item.title}, ${item.date}, total ${money(item.totalMinor, item.currency)}, ${outstanding || "Settled"}`}
+                    disabled={busy}
+                    onPress={() => latest.current.onSelectEvent(item.id)}
+                  />
+                </React.Fragment>
+              );
+            })}
+          </View>
+        )}
+        <Disclosure
+          title="Vault settings"
+          summary={vault.archived ? "Archived" : "Active"}
+        >
+          {props.vaultCurrencyActions}
+          <Text style={s.small}>
+            Archiving retains all expenses, balances and payment history.
+          </Text>
+          <ContextAction
+            title={vault.archived ? "Reactivate vault" : "Archive vault"}
+            disabled={busy}
+            onPress={() => void setArchived(!vault.archived)}
+          />
+        </Disclosure>
+      </>
+      {paymentEditor}
+      {status}
       <EventWizard
         visible={wizard}
         vaultTitle={vault.title}

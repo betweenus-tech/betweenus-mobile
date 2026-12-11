@@ -1,3 +1,4 @@
+const { activeText } = require("./active-text.cjs");
 // Browser auth is mocked; every ledger operation uses an isolated loopback demo API.
 // Never point this at production: it creates ephemeral sample records.
 const { chromium, expect } = require("@playwright/test");
@@ -232,7 +233,7 @@ const money = (value) =>
     await expect(toggle).not.toBeChecked();
     await toggle.check();
     await b("Next").click();
-    await page.getByText("14 participants", { exact: true }).waitFor();
+    await activeText(page, "14 participants", { exact: true }).waitFor();
     await b("Next").click();
   }
   await draftPitchBooking();
@@ -245,17 +246,17 @@ const money = (value) =>
     },
     session("alex@example.com", "refreshed"),
   );
-  await page.getByText("Pitch booking", { exact: true }).waitFor();
+  await activeText(page, "Pitch booking", { exact: true }).waitFor();
   await b("Save event").click();
   await page
-    .getByRole("dialog")
+    .getByTestId("form-page")
     .getByText(/Simulated event response loss/)
     .waitFor();
-  await b("Close details").click();
+  await b("Cancel").click();
   await b("Refresh expenses").click();
   await b(/^Open event Pitch booking,/).waitFor();
   await expect(b("Add event expense")).toBeDisabled();
-  await page.getByText("Expense save unconfirmed", { exact: true }).waitFor();
+  await activeText(page, "Expense save unconfirmed", { exact: true }).waitFor();
   await b("Retry event save").click();
   await b("Back to vault").waitFor();
   let events = (await api(`/v1/vaults/${vault.id}/events`)).events;
@@ -266,9 +267,9 @@ const money = (value) =>
   assert.equal(nonces.event[0], nonces.event[1]);
   assert.match(nonces.event[0], /^[0-9a-f-]{36}$/);
   const eventId = events[0].id;
-  await page.getByText("Owed to you · AED 585.00", { exact: true }).waitFor();
+  await activeText(page, "Owed to you · AED 585.00", { exact: true }).waitFor();
   await expect(
-    page.getByText("You owe · AED 0.00", { exact: true }),
+    activeText(page, "You owe · AED 0.00", { exact: true }),
   ).toBeVisible();
   await b("Record payment for Player 1").click();
   await field("Payment amount · AED").fill("46");
@@ -284,14 +285,14 @@ const money = (value) =>
       .getByRole("alert")
       .filter({ hasText: /Simulated payment response loss/ }),
   ).toHaveCount(1);
-  await b("Cancel payment").click();
+  await b("Back").click();
   await expect(
-    page.getByText("Payment save unconfirmed", { exact: true }),
+    activeText(page, "Payment save unconfirmed", { exact: true }),
   ).toBeVisible();
   await expect(b("Retry payment")).toBeVisible();
   await b("Reload event").click();
-  await page.getByText("Owed to you · AED 565.00", { exact: true }).waitFor();
-  await page.getByText("Payment save unconfirmed", { exact: true }).waitFor();
+  await activeText(page, "Owed to you · AED 565.00", { exact: true }).waitFor();
+  await activeText(page, "Payment save unconfirmed", { exact: true }).waitFor();
   await expect(b("Record payment for Player 1")).toBeDisabled();
   await tab("Home");
   await tab("Vaults");
@@ -333,7 +334,7 @@ const money = (value) =>
   const paymentId = current.payments[2].id;
   await b("Payment history").click();
   await b(`Undo payment ${paymentId}`).click();
-  await page.getByText(/Simulated undo response loss/).waitFor();
+  await activeText(page, /Simulated undo response loss/).waitFor();
   await b(`Undo payment ${paymentId}`).click();
   await expect(b(`Undo payment ${paymentId}`)).toHaveCount(0);
   current = (await api(`/v1/events/${eventId}`)).event;
@@ -357,7 +358,7 @@ const money = (value) =>
   await tab("Vaults");
   await b(`Open ${title}`).click();
   await b(/^Open event Pitch booking,/).click();
-  await page.getByText("Owed to you · AED 545.00", { exact: true }).waitFor();
+  await activeText(page, "Owed to you · AED 545.00", { exact: true }).waitFor();
   await b("Back to vault").click();
   holdVaultRefresh = true;
   await b("Vault settings").click();
@@ -388,7 +389,7 @@ const money = (value) =>
   );
   await b("Private balances by currency").click();
   await expect(
-    page.getByText(`Owed to you · ${money(privateBalance.receivableMinor)}`, {
+    activeText(page, `Owed to you · ${money(privateBalance.receivableMinor)}`, {
       exact: true,
     }),
   ).toBeVisible();
@@ -442,7 +443,7 @@ const money = (value) =>
   await expect(b("Save event")).toBeEnabled();
   await b("Save event").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await page.getByText("Owed to you · AED 100.00", { exact: true }).waitFor();
+  await activeText(page, "Owed to you · AED 100.00", { exact: true }).waitFor();
   const savedEvents = (await api(`/v1/vaults/${vault.id}/events`)).events;
   assert.equal(savedEvents.length, 2);
   const manual = savedEvents.find((item) => item.title === "Manual sides");
@@ -475,7 +476,7 @@ const money = (value) =>
     button.click();
     button.click();
   });
-  await page.getByText("Payment save unconfirmed", { exact: true }).waitFor();
+  await activeText(page, "Payment save unconfirmed", { exact: true }).waitFor();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(paid).toBeDisabled();
   assert.equal(nonces.payment.length, countBefore + 1);
@@ -483,7 +484,7 @@ const money = (value) =>
   await b(/^Open event Manual sides,/).click();
   await b("Retry payment").click();
   await expect(
-    page.getByText("Share AED 40.00 · Paid in full", { exact: true }),
+    activeText(page, "Share AED 40.00 · Paid in full", { exact: true }),
   ).toBeVisible();
   assert.deepEqual(nonces.payment.slice(countBefore), [
     nonces.payment[countBefore],
@@ -502,9 +503,10 @@ const money = (value) =>
     clientRequestId: crypto.randomUUID(),
   });
   await b("Mark Player 2 paid").click();
-  await page
-    .getByText(/Reload the event to see the current remaining share/)
-    .waitFor();
+  await activeText(
+    page,
+    /Reload the event to see the current remaining share/,
+  ).waitFor();
   await expect(b("Retry payment")).toHaveCount(0);
   await b("Reload event").click();
   await expect(b("Mark Player 2 paid")).toHaveCount(0);
@@ -550,9 +552,9 @@ const money = (value) =>
   await tab("Settings");
   await b("Sign out").click();
   await field("Email address").fill("john@example.com");
-  await page.getByText("Email me a code", { exact: true }).click();
+  await activeText(page, "Email me a code", { exact: true }).click();
   await field("Email code").fill("123456");
-  await page.getByText("Verify & sign in", { exact: true }).click();
+  await activeText(page, "Verify & sign in", { exact: true }).click();
   await tab("Vaults");
   await heldList.route.fulfill({
     status: heldList.status,

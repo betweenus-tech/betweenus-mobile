@@ -12,6 +12,8 @@ import {
   participants,
   remaining,
   split,
+  setVaultArchived,
+  unpaidVaultSharesMinor,
   totals,
   undoPayment,
   validateLedger,
@@ -112,7 +114,7 @@ test("personal loans use exact remaining minor units and reversible repayments",
   assert.equal(remaining(1001, p), 1);
   assert.throws(() => addPayment(1001, p, 0), /positive/);
 });
-test("archiving never forgives debt, and permanent vault totals include multiple dated events", () => {
+test("confirmed archiving settles outstanding shares, preserves history and excludes archived vaults", () => {
   const ledger: Ledger = {
     version: 1,
     records: [
@@ -131,7 +133,7 @@ test("archiving never forgives debt, and permanent vault totals include multiple
         id: "vault",
         title: "Football",
         kind: "permanent",
-        archived: true,
+        archived: false,
         events: [football(), football()],
       },
     ],
@@ -140,6 +142,33 @@ test("archiving never forgives debt, and permanent vault totals include multiple
     receivableMinor: 117000,
     payableMinor: 500,
   });
+  const event = ledger.vaults[0].events[0];
+  const person = event.participants[1].id;
+  ledger.vaults[0].events[0] = eventPayment(event, person, 100);
+  const other = ledger.vaults[0].events[1];
+  other.payerId = other.participants[1].id;
+  assert.equal(unpaidVaultSharesMinor(ledger.vaults[0]), 116900n);
+  const archived = setVaultArchived(ledger, "vault", true);
+  assert.equal(unpaidVaultSharesMinor(archived.vaults[0]), 0n);
+  assert.deepEqual(totals(archived), { receivableMinor: 0, payableMinor: 500 });
+  assert.deepEqual(
+    historyFor(archived.vaults[0].events[0], person).map((p) => [
+      p.amountMinor,
+      p.source,
+    ]),
+    [
+      [100, undefined],
+      [4400, "archive"],
+    ],
+  );
+  for (const e of archived.vaults[0].events) {
+    for (const p of e.participants) assert.equal(eventRemaining(e, p.id), 0);
+    assert.equal(historyFor(e, e.payerId).length, 0);
+  }
+  assert.equal(setVaultArchived(archived, "vault", true), archived);
+  const reopened = setVaultArchived(archived, "vault", false);
+  assert.deepEqual(totals(reopened), totals(archived));
+  assert.equal(validateLedger(archived), archived);
   assert.equal(validateLedger(ledger), ledger);
 });
 test("saved prototype-like participant IDs cannot read inherited payment history", () => {

@@ -1,3 +1,4 @@
+import { StackPage } from "../navigation/StackPage";
 import React from "react";
 import { Text, View } from "react-native";
 import { ContextAction, NavigationRow, useUi } from "../offline/ui";
@@ -71,11 +72,12 @@ export function SavedPersonDetails({
 }) {
   const { s } = useUi();
   return (
-    <>
-      <ContextAction title="‹ Back to People" onPress={onBack} />
-      <Text accessibilityRole="header" style={s.title}>
-        {person.name}
-      </Text>
+    <StackPage
+      kind="detail"
+      title={person.name}
+      backLabel="Back to People"
+      onBack={onBack}
+    >
       <View style={{ gap: 4 }}>
         <Text style={s.tag}>
           {person.source === "contact" ? "SELECTED CONTACT" : "CUSTOM PERSON"}
@@ -101,6 +103,6 @@ export function SavedPersonDetails({
         onPress={onDebt}
       />
       {children}
-    </>
+    </StackPage>
   );
 }

@@ -1,3 +1,5 @@
+import { StackPage } from "../navigation/StackPage";
+import { usePageStack } from "../navigation/PageStack";
 import CurrencySettings, { CurrencyField } from "../currency/CurrencySettings";
 import { AmountEstimate, BalanceTotals } from "../currency/Amounts";
 import {
@@ -9,18 +11,22 @@ import {
   type Currency,
 } from "../currency/model";
 import { recordBalanceRows, setLocalVaultCurrency } from "./model";
-import AppearanceSettings from "../appearance/AppearanceSettings";
+import GeneralSettings from "../settings/GeneralSettings";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActionSheetIOS,
   ActivityIndicator,
   BackHandler,
-  KeyboardAvoidingView,
+  Keyboard,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import MobileShell, { Tab } from "../navigation/MobileShell";
@@ -30,6 +36,8 @@ import {
   addPayment,
   emptyLedger,
   eventBalances,
+  setVaultArchived,
+  unpaidVaultSharesMinor,
   vaultBalanceRows,
   eventPayment,
   eventRemaining,
@@ -51,17 +59,15 @@ import {
   Button,
   Choice,
   ContextAction,
-  DetailPage,
   Disclosure,
   Field,
   NavigationRow,
-  Sheet,
   useUi,
 } from "./ui";
 import OfflineOverview from "./OfflineOverview";
 import MemberPicker from "../vaults/MemberPicker";
 import { setVaultRoster, validateMemberIds } from "../vaults/roster";
-import EditPersonSheet from "../people/EditPersonSheet";
+import SavedPersonForm from "../people/SavedPersonForm";
 import PersonEditor from "../people/PersonEditor";
 import { savedPersonRecords } from "../people/records";
 import {
@@ -70,7 +76,7 @@ import {
   hasUnpaidPersonObligation,
   unpaidPersonDeletionMessage,
 } from "../people/localMutations";
-import { SavedPeopleList, SavedPersonDetails } from "../people/PeopleViews";
+import { SavedPeopleList } from "../people/PeopleViews";
 import {
   personFields,
   type SavedPerson,
@@ -83,7 +89,7 @@ import { localCalendarDate } from "./eventDate";
 type Form = "record" | "vault" | "roster" | "payment" | "vaultCurrency" | null;
 const today = localCalendarDate;
 export default function OfflineHome({ onExit }: { onExit: () => void }) {
-  const { c, s } = useUi();
+  const { c, s, scheme } = useUi();
   const listRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const store = useMemo(() => createLedgerStore(AsyncStorage), []);
   const active = useRef(true);
@@ -134,9 +140,11 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
   const wizardVault = ledger.vaults.find(
     (item) => item.id === wizardTarget?.vaultId,
   );
+  const formStack = usePageStack();
   const [personEditor, setPersonEditor] = useState(false);
-  const [editingPerson, setEditingPerson] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmation, setConfirmation] = useState<"archive" | "delete" | null>(
+    null,
+  );
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [personForRoster, setPersonForRoster] = useState(false);
   const [recordPersonId, setRecordPersonId] = useState<string | null>(null);
@@ -168,10 +176,50 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     !!selectedSavedPerson &&
     hasUnpaidPersonObligation(ledger, selectedSavedPerson.id);
 
-  function cancelPersonDeletion() {
+  function cancelConfirmation() {
     if (busy || saving.current) return;
-    setConfirmDelete(false);
+    setConfirmation(null);
     setError("");
+  }
+
+  function archivePrompt() {
+    if (!vault) return;
+    const unpaid = unpaidVaultSharesMinor(vault);
+    return {
+      title: `Archive ${vault.title}?`,
+      message:
+        unpaid > 0n
+          ? `Mark ${money(unpaid, vaultCurrency)} in unpaid shares as paid? Shares stay paid if you reopen this vault.`
+          : "All shares are settled. You can reopen this vault at any time.",
+      action: unpaid > 0n ? "Mark paid and archive" : "Archive vault",
+    };
+  }
+  function requestArchive() {
+    const prompt = archivePrompt();
+    if (!prompt || saving.current) return;
+    setError("");
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: prompt.title,
+          message: prompt.message,
+          options: [prompt.action, "Cancel"],
+          destructiveButtonIndex: 0,
+          cancelButtonIndex: 1,
+          userInterfaceStyle: scheme,
+        },
+        (index) => {
+          if (index === 0 && active.current) changeArchiveState(true);
+        },
+      );
+    } else setConfirmation("archive");
+  }
+  function changeArchiveState(archived: boolean) {
+    if (!vault) return;
+    void save(
+      (current) => setVaultArchived(current, vault.id, archived),
+      () => setConfirmation(null),
+    );
   }
 
   async function submitPersonDeletion() {
@@ -180,7 +228,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     await save(
       (current) => deleteLocalPerson(current, personId),
       () => {
-        setConfirmDelete(false);
+        setConfirmation(null);
         setPaths((current) => ({ ...current, people: {} }));
       },
     );
@@ -222,7 +270,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         after?.();
       }
     } catch (e) {
-      if (active.current && !form)
+      if (active.current && !form && !backPath(path))
         listRef.current?.scrollTo({ y: 0, animated: true });
       if (active.current)
         setError(
@@ -266,13 +314,13 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
+        if (formStack.hasPage()) return false;
         if (busy) return true;
         if (form === "roster") {
           close();
           return true;
         }
-        if (form || personEditor || editingPerson || confirmDelete)
-          return false;
+        if (form || personEditor || confirmation) return false;
         const parent = backPath(path);
         if (parent) {
           setError("");
@@ -287,8 +335,8 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
       },
     );
     return () => subscription.remove();
-  }, [tab, path, form, busy, personEditor, editingPerson, confirmDelete]);
-  function useSavedPerson(personId: string) {
+  }, [tab, path, form, busy, personEditor, confirmation]);
+  function finishPersonEditor(personId: string) {
     setPersonEditor(false);
     if (personForRoster)
       setMemberIds((previous) =>
@@ -296,7 +344,6 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           ? [...previous, personId]
           : previous,
       );
-    else updatePath(() => ({ savedPersonId: personId }));
   }
   async function addPerson(input: PersonInput) {
     const fields = personFields(input);
@@ -313,7 +360,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
       }),
       () => {
         success = true;
-        useSavedPerson(person.id);
+        finishPersonEditor(person.id);
       },
     );
     return success;
@@ -427,10 +474,8 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             setForm(null);
             setPaths((current) => ({
               ...current,
-              vaults: { vaultId: newVault.id },
+              [tab]: { vaultId: newVault.id },
             }));
-            setTab("vaults");
-            setArchived(false);
           },
         );
       } else if (form === "vaultCurrency" && vault) {
@@ -498,8 +543,12 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           <View key={p.id} style={s.history}>
             <View style={s.rowBetween}>
               <Text style={s.label}>
-                {p.amountMinor < 0 ? "Correction" : "Payment recorded"} ·{" "}
-                {money(Math.abs(p.amountMinor), paymentCurrency)}
+                {p.amountMinor < 0
+                  ? "Correction"
+                  : p.source === "archive"
+                    ? "Marked paid on archive"
+                    : "Payment recorded"}{" "}
+                · {money(Math.abs(p.amountMinor), paymentCurrency)}
               </Text>
               {p.amountMinor > 0 &&
                 !payments.some((c) => c.reversesId === p.id) &&
@@ -529,7 +578,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     : event && person
       ? eventRemaining(event, person.id)
       : 0;
-  const sheetTitle =
+  const formTitle =
     form && form !== "roster"
       ? {
           record: "Add a personal record",
@@ -627,7 +676,10 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
       backLabel={managing ? "Back to manage members" : undefined}
       onClose={managing ? close : () => setPersonEditor(false)}
       people={savedPeople}
-      onUseSavedPerson={useSavedPerson}
+      onUseSavedPerson={(personId) => {
+        finishPersonEditor(personId);
+        if (!personForRoster) updatePath(() => ({ savedPersonId: personId }));
+      }}
       onSave={addPerson}
       note={
         personForRoster
@@ -638,13 +690,18 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
       error={error}
     />
   );
+  const archiveSheet = confirmation === "archive" ? archivePrompt() : undefined;
+  const detailError = !!error && !form && !confirmation && (
+    <Text accessibilityRole="alert" style={s.error}>
+      {error}
+    </Text>
+  );
   const hasDetails = !!record || !!vault;
   return (
     <MobileShell
       tab={tab}
       onTabChange={(next) => {
-        if (busy || form || personEditor || editingPerson || confirmDelete)
-          return;
+        if (busy || form || personEditor || confirmation) return;
         if (next === "people" || next === "vaults") {
           setPaths((current) => ({ ...current, [next]: {} }));
           if (next === "vaults") setArchived(false);
@@ -653,17 +710,23 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         setError("");
         setTab(next);
       }}
-      mode="OFFLINE · FREE"
+      onAddDebt={
+        tab === "home" && !hasDetails ? () => openForm("record") : undefined
+      }
+      addDebtDisabled={!ready || busy}
       tabsDisabled={managing}
     >
       <ScrollView
         ref={listRef}
-        style={managing && { display: "none" }}
-        key={`${tab}:${recordId || vaultId || path.personKey || ""}:${eventId || ""}`}
+        key={tab}
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={s.page}
+        contentContainerStyle={[
+          s.page,
+          tab === "home" && { paddingBottom: 88 },
+        ]}
       >
-        {!!error && !form && !confirmDelete && (
+        {!!error && !form && !confirmation && (
           <Text accessibilityRole="alert" style={s.error}>
             {error}
           </Text>
@@ -672,473 +735,74 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         {!ready && !busy && (
           <Button title="Retry opening records" onPress={() => void load()} />
         )}
-        {hasDetails && !event && (
-          <Pressable accessibilityRole="button" onPress={close}>
-            <Text style={s.link}>
-              ‹{" "}
-              {record
-                ? selectedPerson || selectedSavedPerson
-                  ? "Back to person"
-                  : tab === "home"
-                    ? "Back to Home"
-                    : "Back to People"
-                : tab === "home"
-                  ? "Back to Home"
-                  : "Back to Vaults"}
-            </Text>
-          </Pressable>
-        )}
-        {!form && record && (
-          <>
-            <Text accessibilityRole="header" style={s.title}>
-              {record.name}
-            </Text>
-            <View style={[s.card, { backgroundColor: c.pale }]}>
-              <Text style={s.label}>
-                {record.direction === "lent" ? "Owed to you" : "You owe"} ·
-                Remaining
-              </Text>
-              <Text style={s.amount}>
-                {money(
-                  remaining(record.amountMinor, record.payments),
-                  recordCurrency,
-                )}
-              </Text>
-              <AmountEstimate
-                minor={remaining(record.amountMinor, record.payments)}
-                currency={recordCurrency}
-                valuation={valuation}
-              />
-              <Text style={s.body}>
-                Original {money(record.amountMinor, recordCurrency)} ·{" "}
-                {record.date}
-              </Text>
-            </View>
-            {!!record.note && <Text style={s.body}>{record.note}</Text>}
-            {remaining(record.amountMinor, record.payments) > 0 && (
-              <ContextAction
-                title="Record repayment"
-                icon="add"
-                disabled={busy}
-                onPress={() => openForm("payment")}
-              />
-            )}
-            <Disclosure
-              title="Repayment history"
-              summary={`${record.payments.length} entries`}
-            >
-              {history(record.payments)}
-            </Disclosure>
-          </>
-        )}
-        {(!form || managing) && vault && !event && (
-          <>
-            <Text accessibilityRole="header" style={s.title}>
-              {vault.title}
-            </Text>
-            <Text style={s.small}>
-              {vault.kind === "permanent" ? "Permanent" : "Temporary"} ·{" "}
-              {vaultCurrency}
-              {vault.archived ? " · Archived" : ""}
-            </Text>
-            {vault.archived && (
-              <Text style={s.body}>Reactivate this vault to make changes.</Text>
-            )}
-            <View style={[s.card, { backgroundColor: c.pale }]}>
-              <BalanceTotals
-                totals={valuation.balances(vaultBalanceRows([vault]))}
-              />
-            </View>
-            <View style={s.rowBetween}>
-              <Text
-                accessibilityRole="header"
-                style={[s.section, { flexShrink: 1 }]}
-              >
-                Events · {vault.events.length}
-              </Text>
-              {!vault.archived && (
-                <ContextAction
-                  title="Add event expense"
-                  icon="add"
-                  disabled={busy}
-                  onPress={() => {
-                    setError("");
-                    setWizardTarget({ vaultId: vault.id, tab });
-                  }}
-                />
-              )}
-            </View>
-            {vault.events.length > 0 ? (
-              <View style={s.list}>
-                {vault.events.map((item, index) => {
-                  const balance = eventBalances(item);
-                  return (
-                    <React.Fragment key={item.id}>
-                      {index > 0 && <View style={s.line} />}
-                      <NavigationRow
-                        title={item.title}
-                        subtitle={
-                          <>
-                            <Text style={s.small}>
-                              {item.date} · {item.participants.length} people
-                            </Text>
-                            <Text style={s.small}>
-                              Original expense ·{" "}
-                              {money(item.totalMinor, vaultCurrency)}
-                            </Text>
-                            <View style={[s.row, { columnGap: 10, rowGap: 3 }]}>
-                              <Text style={s.label}>
-                                Owed to you ·{" "}
-                                {money(balance.receivableMinor, vaultCurrency)}
-                              </Text>
-                              <Text style={s.label}>
-                                You owe ·{" "}
-                                {money(balance.payableMinor, vaultCurrency)}
-                              </Text>
-                            </View>
-                          </>
-                        }
-                        onPress={() => setEventId(item.id)}
-                      />
-                    </React.Fragment>
-                  );
-                })}
-              </View>
-            ) : (
-              <Text style={s.body}>No expenses yet.</Text>
-            )}
-            <Disclosure
-              title={`Vault members · ${vault.memberIds?.length || 0}`}
-            >
-              <Text style={s.small}>
-                Membership does not invite anyone or grant access.
-              </Text>
-              {vault.memberIds === undefined && (
-                <Text style={s.body}>
-                  This earlier vault has no roster. Its event participants are
-                  kept.
-                </Text>
-              )}
-              {(vault.memberIds || []).map((memberId) => {
-                const member = savedPeople.find(
-                  (person) => person.id === memberId,
-                );
-                return (
-                  member && (
-                    <View key={memberId} style={s.history}>
-                      <Text style={s.cardTitle}>{member.name}</Text>
-                      <Text style={s.small}>
-                        {member.email || member.phone || "Saved person"}
-                      </Text>
-                    </View>
-                  )
-                );
-              })}
-              {!vault.archived && (
-                <ContextAction
-                  title="Manage members"
-                  onPress={() => openForm("roster")}
-                  disabled={busy}
-                />
-              )}
-            </Disclosure>
-            <Disclosure
-              title="Vault settings"
-              summary={`${vaultCurrency} · ${vault.archived ? "Archived" : "Active"}`}
-            >
-              {!vault.events.length && !vault.archived && (
-                <ContextAction
-                  title="Change vault currency"
-                  disabled={busy}
-                  onPress={() => openForm("vaultCurrency")}
-                />
-              )}
-              <Text style={s.small}>
-                Archiving hides the vault from the active list. Records and
-                unpaid balances are kept.
-              </Text>
-              <ContextAction
-                title={vault.archived ? "Reactivate vault" : "Archive vault"}
-                disabled={busy}
-                onPress={() =>
-                  void save((current) => ({
-                    ...current,
-                    vaults: current.vaults.map((item) =>
-                      item.id === vault.id
-                        ? { ...item, archived: !item.archived }
-                        : item,
-                    ),
-                  }))
-                }
-              />
-            </Disclosure>
-          </>
-        )}
-        {!form && vault && event && (
-          <>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setEventId(null)}
-            >
-              <Text style={s.link}>‹ Back to vault</Text>
-            </Pressable>
-            <Text accessibilityRole="header" style={s.title}>
-              {event.title}
-            </Text>
-            <Text style={s.body}>
-              {event.date} · Paid by{" "}
-              {event.payerId === "self" && event.splitMode
-                ? "You"
-                : event.participants.find((p) => p.id === event.payerId)?.name}
-            </Text>
-            <View style={[s.card, { backgroundColor: c.pale }]}>
-              <Text style={s.label}>
-                Owed to you ·{" "}
-                {money(eventBalances(event).receivableMinor, vaultCurrency)}
-              </Text>
-              <Text style={s.label}>
-                You owe ·{" "}
-                {money(eventBalances(event).payableMinor, vaultCurrency)}
-              </Text>
-              <Text style={s.small}>
-                Original expense · {money(event.totalMinor, vaultCurrency)}
-              </Text>
-              <Text style={s.small}>
-                {event.participants.length}{" "}
-                {event.splitMode === "manual" ? "manual" : "equal"} shares. Your
-                own share{" "}
-                {money(
-                  eventShares(event)[
-                    event.participants.find((p) => p.isSelf)?.id || ""
-                  ] || 0,
-                  vaultCurrency,
-                )}{" "}
-                is never added to what others owe you.
-              </Text>
-            </View>
-            <Text style={s.section}>Participants & payments</Text>
-            {event.participants.map((p) => (
-              <View key={p.id} style={[s.history, { paddingHorizontal: 12 }]}>
-                <View style={s.rowBetween}>
-                  <Text style={s.cardTitle}>
-                    {p.name}
-                    {!p.isSelf &&
-                    p.name.normalize("NFKC").trim().toLocaleLowerCase() ===
-                      "you"
-                      ? " · saved person"
-                      : ""}
-                    {p.isSelf && p.name.toLowerCase() !== "you" ? " (you)" : ""}
-                  </Text>
-                  <Text style={s.label}>
-                    {p.id === event.payerId
-                      ? "Payer"
-                      : money(eventRemaining(event, p.id), vaultCurrency)}
-                  </Text>
-                </View>
-                <Text style={s.small}>
-                  Share {money(eventShares(event)[p.id], vaultCurrency)}
-                  {p.id !== event.payerId
-                    ? ` · ${eventRemaining(event, p.id) === 0 ? "Paid in full" : "remaining to payer"}`
-                    : " · Paid the original expense"}
-                </Text>
-                {p.id !== event.payerId &&
-                  eventRemaining(event, p.id) > 0 &&
-                  !vault.archived && (
-                    <ContextAction
-                      title={
-                        event.partialPayments === false
-                          ? "Paid"
-                          : `Record payment · ${p.name}`
-                      }
-                      accessibilityLabel={
-                        event.partialPayments === false
-                          ? `Mark ${p.name} paid`
-                          : undefined
-                      }
-                      icon="checkmark"
-                      disabled={busy}
-                      onPress={() => {
-                        if (event.partialPayments === false) {
-                          void save((current) =>
-                            updateEvent(current, vault.id, event.id, (live) =>
-                              eventPayment(
-                                live,
-                                p.id,
-                                eventRemaining(event, p.id),
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-                        setPersonId(p.id);
-                        openForm("payment");
-                      }}
-                    />
-                  )}
-                {p.id !== event.payerId &&
-                  historyFor(event, p.id).length > 0 && (
-                    <Disclosure
-                      title={`Payment history · ${p.name}`}
-                      summary={`${historyFor(event, p.id).length} entries`}
-                    >
-                      {history(historyFor(event, p.id), p.id)}
-                    </Disclosure>
-                  )}
-              </View>
-            ))}
-          </>
-        )}
-
-        {!hasDetails && tab === "home" && (
+        {tab === "home" && (
           <OfflineOverview
             ledger={ledger}
             valuation={valuation}
             ready={ready}
             busy={busy}
-            onAddDebt={() => openForm("record")}
             onCreateVault={() => openForm("vault")}
-            onPeople={() => setTab("people")}
             onVaults={() => setTab("vaults")}
             recordRow={recordRow}
             vaultRow={vaultRow}
           />
         )}
-        {!hasDetails && tab === "people" && (
+        {tab === "people" && (
           <>
-            {selectedSavedPerson ? (
-              <SavedPersonDetails
-                person={selectedSavedPerson}
-                onBack={close}
-                onDebt={() => openForm("record", selectedSavedPerson)}
+            <SavedPeopleList
+              people={savedPeople}
+              disabled={!ready || busy}
+              onAdd={() => {
+                setError("");
+                setPersonForRoster(false);
+                setPersonEditor(true);
+              }}
+              onSelect={(savedPersonId) =>
+                updatePath(() => ({ savedPersonId }))
+              }
+            />
+            <View style={s.rowBetween}>
+              <Text style={s.section}>Earlier name groups</Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={!ready || busy}
+                onPress={() => openForm("record")}
               >
-                <View style={[s.card, { backgroundColor: c.pale }]}>
-                  <BalanceTotals
-                    totals={valuation.balances(
-                      recordBalanceRows(linked.records),
-                    )}
-                  />
-                </View>
-                <Text style={s.section}>Personal records</Text>
-                {linked.records.length ? (
-                  <View style={s.list}>{linked.records.map(recordRow)}</View>
-                ) : (
-                  <Text style={s.body}>
-                    No personal records for this person.
-                  </Text>
-                )}
-                <ContextAction
-                  title="Edit person"
-                  icon="pencil-outline"
-                  disabled={!ready || busy}
-                  onPress={() => {
-                    setError("");
-                    setEditingPerson(true);
-                  }}
-                />
-                <ContextAction
-                  title="Delete person"
-                  icon="trash-outline"
-                  danger
-                  disabled={!ready || busy || deletionBlocked}
-                  onPress={() => {
-                    setError("");
-                    setConfirmDelete(true);
-                  }}
-                />
-                {deletionBlocked && (
-                  <Text style={s.small}>{unpaidPersonDeletionMessage}</Text>
-                )}
-              </SavedPersonDetails>
-            ) : selectedPerson ? (
-              <>
-                <ContextAction title="‹ Back to People" onPress={close} />
-                <Text accessibilityRole="header" style={s.title}>
-                  {selectedPerson.name}
-                </Text>
-                <ContextAction
-                  title="Add debt for this person"
-                  icon="add"
-                  onPress={() => {
-                    openForm("record");
-                    setName(selectedPerson.name);
-                  }}
-                  disabled={!ready || busy}
-                />
-                <View style={[s.card, { backgroundColor: c.pale }]}>
-                  <BalanceTotals
-                    totals={valuation.balances(
-                      recordBalanceRows(selectedPerson.records),
-                    )}
-                  />
-                </View>
-                <Text style={s.small}>
-                  Local name grouping only, not a verified identity.
-                </Text>
-                <Text style={s.section}>
-                  Personal records · {selectedPerson.records.length}
-                </Text>
-                <View style={s.list}>
-                  {selectedPerson.records.map(recordRow)}
-                </View>
-              </>
+                <Text style={s.link}>+ Add debt</Text>
+              </Pressable>
+            </View>
+            {people.length > 0 ? (
+              <View style={s.list}>
+                {people.map((person, index) => (
+                  <React.Fragment key={person.key}>
+                    {index > 0 && <View style={s.line} />}
+                    <NavigationRow
+                      title={person.name}
+                      subtitle={`${person.records.length} ${person.records.length === 1 ? "record" : "records"}`}
+                      onPress={() =>
+                        updatePath(() => ({ personKey: person.key }))
+                      }
+                    />
+                  </React.Fragment>
+                ))}
+              </View>
             ) : (
-              <>
-                <SavedPeopleList
-                  people={savedPeople}
-                  disabled={!ready || busy}
-                  onAdd={() => {
-                    setError("");
-                    setPersonForRoster(false);
-                    setPersonEditor(true);
-                  }}
-                  onSelect={(savedPersonId) =>
-                    updatePath(() => ({ savedPersonId }))
-                  }
-                />
-                <View style={s.rowBetween}>
-                  <Text style={s.section}>Earlier name groups</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={!ready || busy}
-                    onPress={() => openForm("record")}
-                  >
-                    <Text style={s.link}>+ Add debt</Text>
-                  </Pressable>
+              <Text style={s.body}>No earlier name groups.</Text>
+            )}
+            <Text style={s.small}>
+              Earlier records are grouped by local name spelling and remain
+              separate from saved people.
+            </Text>
+            {deletedPersonRecords.length > 0 && (
+              <Disclosure title="Records for deleted people">
+                <View style={s.list}>
+                  {deletedPersonRecords.map(recordRow)}
                 </View>
-                {people.length > 0 ? (
-                  <View style={s.list}>
-                    {people.map((person, index) => (
-                      <React.Fragment key={person.key}>
-                        {index > 0 && <View style={s.line} />}
-                        <NavigationRow
-                          title={person.name}
-                          subtitle={`${person.records.length} ${person.records.length === 1 ? "record" : "records"}`}
-                          onPress={() =>
-                            updatePath(() => ({ personKey: person.key }))
-                          }
-                        />
-                      </React.Fragment>
-                    ))}
-                  </View>
-                ) : (
-                  <Text style={s.body}>No earlier name groups.</Text>
-                )}
-                <Text style={s.small}>
-                  Earlier records are grouped by local name spelling and remain
-                  separate from saved people.
-                </Text>
-                {deletedPersonRecords.length > 0 && (
-                  <Disclosure title="Records for deleted people">
-                    <View style={s.list}>
-                      {deletedPersonRecords.map(recordRow)}
-                    </View>
-                  </Disclosure>
-                )}
-              </>
+              </Disclosure>
             )}
           </>
         )}
-        {!hasDetails && tab === "vaults" && (
+        {tab === "vaults" && (
           <>
             <View style={s.rowBetween}>
               <Text accessibilityRole="header" style={s.title}>
@@ -1192,8 +856,6 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         )}
         {tab === "settings" && (
           <>
-            <Text style={s.title}>Settings</Text>
-            <AppearanceSettings />
             <CurrencySettings
               settings={currencySettings}
               unavailable={
@@ -1217,32 +879,405 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                   );
               }}
             />
-            <Disclosure
-              title="Storage & privacy"
-              summary="Offline · Device only"
-            >
-              <Text style={s.body}>
-                These records stay on this device without app-level encryption.
-                Clearing app data, uninstalling or losing this device can erase
-                them. On the web, records stay in this browser. Backup and
-                export are unavailable.
-              </Text>
-            </Disclosure>
-            <View style={s.list}>
-              <NavigationRow
-                title="Switch mode"
-                subtitle="Your offline records stay on this device."
-                accessibilityLabel="Switch mode"
-                accessibilityHint="Your offline records stay on this device."
-                disabled={busy}
-                onPress={onExit}
-              />
-            </View>
+            <GeneralSettings storage="These records stay on this device without app-level encryption. Clearing app data, uninstalling or losing this device can erase them. On the web, records stay in this browser. Backup and export are unavailable.">
+              <View style={s.list}>
+                <NavigationRow
+                  title="Switch mode"
+                  subtitle="Your offline records stay on this device."
+                  accessibilityLabel="Switch mode"
+                  accessibilityHint="Your offline records stay on this device."
+                  disabled={busy}
+                  onPress={onExit}
+                />
+              </View>
+            </GeneralSettings>
           </>
         )}
 
         {busy && ready && <ActivityIndicator color={c.accent} />}
       </ScrollView>
+
+      {tab === "people" && selectedSavedPerson && (
+        <SavedPersonForm
+          key={selectedSavedPerson.id}
+          person={selectedSavedPerson}
+          saveError={confirmation ? undefined : error}
+          busy={busy}
+          onClose={close}
+          onSave={(details) =>
+            save(
+              (current) =>
+                editLocalPerson(current, selectedSavedPerson.id, details),
+              () => updatePath(() => ({})),
+            )
+          }
+          deletionReason={
+            deletionBlocked ? unpaidPersonDeletionMessage : undefined
+          }
+          onDelete={() => {
+            Keyboard.dismiss();
+            setError("");
+            setConfirmation("delete");
+          }}
+        >
+          <Disclosure title="Debts and records">
+            <ContextAction
+              title="Add debt for this person"
+              icon="add"
+              onPress={() => openForm("record", selectedSavedPerson)}
+            />
+            <View style={[s.card, { backgroundColor: c.pale }]}>
+              <BalanceTotals
+                totals={valuation.balances(recordBalanceRows(linked.records))}
+              />
+            </View>
+            <Text style={s.section}>Personal records</Text>
+            {linked.records.length ? (
+              <View style={s.list}>{linked.records.map(recordRow)}</View>
+            ) : (
+              <Text style={s.body}>No personal records for this person.</Text>
+            )}
+          </Disclosure>
+        </SavedPersonForm>
+      )}
+      {tab === "people" && selectedPerson && (
+        <StackPage
+          key={selectedPerson.key}
+          kind="detail"
+          title={selectedPerson.name}
+          backLabel="Back to People"
+          onBack={close}
+          busy={busy}
+        >
+          <ContextAction
+            title="Add debt for this person"
+            icon="add"
+            onPress={() => {
+              openForm("record");
+              setName(selectedPerson.name);
+            }}
+            disabled={!ready || busy}
+          />
+          <View style={[s.card, { backgroundColor: c.pale }]}>
+            <BalanceTotals
+              totals={valuation.balances(
+                recordBalanceRows(selectedPerson.records),
+              )}
+            />
+          </View>
+          <Text style={s.small}>
+            Local name grouping only, not a verified identity.
+          </Text>
+          <Text style={s.section}>
+            Personal records · {selectedPerson.records.length}
+          </Text>
+          <View style={s.list}>{selectedPerson.records.map(recordRow)}</View>
+        </StackPage>
+      )}
+      {vault && (
+        <StackPage
+          key={vault.id}
+          kind="detail"
+          title={vault.title}
+          backLabel={tab === "home" ? "Back to Home" : "Back to Vaults"}
+          onBack={close}
+          busy={busy}
+        >
+          <Text style={s.small}>
+            {vault.kind === "permanent" ? "Permanent" : "Temporary"} ·{" "}
+            {vaultCurrency}
+            {vault.archived ? " · Archived" : ""}
+          </Text>
+          {vault.archived && (
+            <Text style={s.body}>Reactivate this vault to make changes.</Text>
+          )}
+          <View style={[s.card, { backgroundColor: c.pale }]}>
+            <BalanceTotals
+              totals={valuation.balances(vaultBalanceRows([vault]))}
+            />
+          </View>
+          <View style={s.rowBetween}>
+            <Text
+              accessibilityRole="header"
+              style={[s.section, { flexShrink: 1 }]}
+            >
+              Events · {vault.events.length}
+            </Text>
+            {!vault.archived && (
+              <ContextAction
+                title="Add event expense"
+                icon="add"
+                disabled={busy}
+                onPress={() => {
+                  setError("");
+                  setWizardTarget({ vaultId: vault.id, tab });
+                }}
+              />
+            )}
+          </View>
+          {vault.events.length > 0 ? (
+            <View style={s.list}>
+              {vault.events.map((item, index) => {
+                const balance = eventBalances(item);
+                return (
+                  <React.Fragment key={item.id}>
+                    {index > 0 && <View style={s.line} />}
+                    <NavigationRow
+                      title={item.title}
+                      subtitle={
+                        <>
+                          <Text style={s.small}>
+                            {item.date} · {item.participants.length} people
+                          </Text>
+                          <Text style={s.small}>
+                            Original expense ·{" "}
+                            {money(item.totalMinor, vaultCurrency)}
+                          </Text>
+                          <View style={[s.row, { columnGap: 10, rowGap: 3 }]}>
+                            <Text style={s.label}>
+                              Owed to you ·{" "}
+                              {money(balance.receivableMinor, vaultCurrency)}
+                            </Text>
+                            <Text style={s.label}>
+                              You owe ·{" "}
+                              {money(balance.payableMinor, vaultCurrency)}
+                            </Text>
+                          </View>
+                        </>
+                      }
+                      onPress={() => setEventId(item.id)}
+                    />
+                  </React.Fragment>
+                );
+              })}
+            </View>
+          ) : (
+            <Text style={s.body}>No expenses yet.</Text>
+          )}
+          <Disclosure title={`Vault members · ${vault.memberIds?.length || 0}`}>
+            <Text style={s.small}>
+              Membership does not invite anyone or grant access.
+            </Text>
+            {vault.memberIds === undefined && (
+              <Text style={s.body}>
+                This earlier vault has no roster. Its event participants are
+                kept.
+              </Text>
+            )}
+            {(vault.memberIds || []).map((memberId) => {
+              const member = savedPeople.find(
+                (person) => person.id === memberId,
+              );
+              return (
+                member && (
+                  <View key={memberId} style={s.history}>
+                    <Text style={s.cardTitle}>{member.name}</Text>
+                    <Text style={s.small}>
+                      {member.email || member.phone || "Saved person"}
+                    </Text>
+                  </View>
+                )
+              );
+            })}
+            {!vault.archived && (
+              <ContextAction
+                title="Manage members"
+                onPress={() => openForm("roster")}
+                disabled={busy}
+              />
+            )}
+          </Disclosure>
+          <Disclosure
+            title="Vault settings"
+            summary={`${vaultCurrency} · ${vault.archived ? "Archived" : "Active"}`}
+          >
+            {!vault.events.length && !vault.archived && (
+              <ContextAction
+                title="Change vault currency"
+                disabled={busy}
+                onPress={() => openForm("vaultCurrency")}
+              />
+            )}
+            <Text style={s.small}>
+              Archived vaults are excluded from Home totals.
+            </Text>
+            <ContextAction
+              title={vault.archived ? "Reactivate vault" : "Archive vault"}
+              disabled={busy}
+              onPress={() => {
+                if (vault.archived) changeArchiveState(false);
+                else requestArchive();
+              }}
+            />
+          </Disclosure>
+          {detailError}
+        </StackPage>
+      )}
+      {event && vault && (
+        <StackPage
+          key={event.id}
+          kind="detail"
+          title={event.title}
+          backLabel="Back to vault"
+          onBack={close}
+          busy={busy}
+        >
+          <Text style={s.body}>
+            {event.date} · Paid by{" "}
+            {event.payerId === "self" && event.splitMode
+              ? "You"
+              : event.participants.find((p) => p.id === event.payerId)?.name}
+          </Text>
+          <View style={[s.card, { backgroundColor: c.pale }]}>
+            <Text style={s.label}>
+              Owed to you ·{" "}
+              {money(eventBalances(event).receivableMinor, vaultCurrency)}
+            </Text>
+            <Text style={s.label}>
+              You owe ·{" "}
+              {money(eventBalances(event).payableMinor, vaultCurrency)}
+            </Text>
+            <Text style={s.small}>
+              Original expense · {money(event.totalMinor, vaultCurrency)}
+            </Text>
+            <Text style={s.small}>
+              {event.participants.length}{" "}
+              {event.splitMode === "manual" ? "manual" : "equal"} shares. Your
+              own share{" "}
+              {money(
+                eventShares(event)[
+                  event.participants.find((p) => p.isSelf)?.id || ""
+                ] || 0,
+                vaultCurrency,
+              )}{" "}
+              is never added to what others owe you.
+            </Text>
+          </View>
+          <Text style={s.section}>Participants & payments</Text>
+          {event.participants.map((p) => (
+            <View key={p.id} style={[s.history, { paddingHorizontal: 12 }]}>
+              <View style={s.rowBetween}>
+                <Text style={s.cardTitle}>
+                  {p.name}
+                  {!p.isSelf &&
+                  p.name.normalize("NFKC").trim().toLocaleLowerCase() === "you"
+                    ? " · saved person"
+                    : ""}
+                  {p.isSelf && p.name.toLowerCase() !== "you" ? " (you)" : ""}
+                </Text>
+                <Text style={s.label}>
+                  {p.id === event.payerId
+                    ? "Payer"
+                    : money(eventRemaining(event, p.id), vaultCurrency)}
+                </Text>
+              </View>
+              <Text style={s.small}>
+                Share {money(eventShares(event)[p.id], vaultCurrency)}
+                {p.id !== event.payerId
+                  ? ` · ${eventRemaining(event, p.id) === 0 ? "Paid in full" : "remaining to payer"}`
+                  : " · Paid the original expense"}
+              </Text>
+              {p.id !== event.payerId &&
+                eventRemaining(event, p.id) > 0 &&
+                !vault.archived && (
+                  <ContextAction
+                    title={
+                      event.partialPayments === false
+                        ? "Paid"
+                        : `Record payment · ${p.name}`
+                    }
+                    accessibilityLabel={
+                      event.partialPayments === false
+                        ? `Mark ${p.name} paid`
+                        : undefined
+                    }
+                    icon="checkmark"
+                    disabled={busy}
+                    onPress={() => {
+                      if (event.partialPayments === false) {
+                        void save((current) =>
+                          updateEvent(current, vault.id, event.id, (live) =>
+                            eventPayment(
+                              live,
+                              p.id,
+                              eventRemaining(event, p.id),
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      setPersonId(p.id);
+                      openForm("payment");
+                    }}
+                  />
+                )}
+              {p.id !== event.payerId && historyFor(event, p.id).length > 0 && (
+                <Disclosure
+                  title={`Payment history · ${p.name}`}
+                  summary={`${historyFor(event, p.id).length} entries`}
+                >
+                  {history(historyFor(event, p.id), p.id)}
+                </Disclosure>
+              )}
+            </View>
+          ))}
+          {detailError}
+        </StackPage>
+      )}
+      {record && (
+        <StackPage
+          key={record.id}
+          kind="detail"
+          title={record.name}
+          backLabel={
+            selectedPerson || selectedSavedPerson
+              ? "Back to person"
+              : tab === "home"
+                ? "Back to Home"
+                : "Back to People"
+          }
+          onBack={close}
+          busy={busy}
+        >
+          <View style={[s.card, { backgroundColor: c.pale }]}>
+            <Text style={s.label}>
+              {record.direction === "lent" ? "Owed to you" : "You owe"} ·
+              Remaining
+            </Text>
+            <Text style={s.amount}>
+              {money(
+                remaining(record.amountMinor, record.payments),
+                recordCurrency,
+              )}
+            </Text>
+            <AmountEstimate
+              minor={remaining(record.amountMinor, record.payments)}
+              currency={recordCurrency}
+              valuation={valuation}
+            />
+            <Text style={s.body}>
+              Original {money(record.amountMinor, recordCurrency)} ·{" "}
+              {record.date}
+            </Text>
+          </View>
+          {!!record.note && <Text style={s.body}>{record.note}</Text>}
+          {remaining(record.amountMinor, record.payments) > 0 && (
+            <ContextAction
+              title="Record repayment"
+              icon="add"
+              disabled={busy}
+              onPress={() => openForm("payment")}
+            />
+          )}
+          <Disclosure
+            title="Repayment history"
+            summary={`${record.payments.length} entries`}
+          >
+            {history(record.payments)}
+          </Disclosure>
+          {detailError}
+        </StackPage>
+      )}
       {wizardVault && (
         <EventWizard
           visible={!!wizardTarget}
@@ -1262,98 +1297,146 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           error={error}
         />
       )}
-      {managing ? (
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+      <StackPage
+        visible={managing}
+        title="Manage members"
+        backLabel="Back to vault"
+        onBack={close}
+        busy={busy}
+      >
+        {memberPicker}
+        {!!error && (
+          <Text accessibilityRole="alert" style={s.error}>
+            {error}
+          </Text>
+        )}
+        <Button
+          title={busy ? "Saving members…" : "Save members"}
+          disabled={busy}
+          onPress={() => void submit()}
+        />
+      </StackPage>
+      {addPersonEditor}
+      {archiveSheet && (
+        <Modal
+          transparent
+          animationType="slide"
+          onRequestClose={cancelConfirmation}
         >
-          <ScrollView
-            key={personEditor ? "person" : "members"}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={s.page}
+          <View
+            style={{
+              flex: 1,
+              justifyContent: "flex-end",
+              backgroundColor: "rgba(0,0,0,0.4)",
+            }}
           >
-            {personEditor ? (
-              addPersonEditor
-            ) : (
-              <DetailPage
-                title="Manage members"
-                backLabel="Back to vault"
-                onBack={close}
-                busy={busy}
+            <Pressable
+              accessible={false}
+              disabled={busy}
+              style={StyleSheet.absoluteFill}
+              onPress={cancelConfirmation}
+            />
+            <SafeAreaView
+              edges={["bottom", "left", "right"]}
+              accessibilityViewIsModal
+              style={{
+                width: "100%",
+                maxWidth: 600,
+                maxHeight: "100%",
+                alignSelf: "center",
+                backgroundColor: c.surface,
+                borderTopLeftRadius: 28,
+                borderTopRightRadius: 28,
+              }}
+            >
+              <ScrollView
+                bounces={false}
+                style={{ flexGrow: 0 }}
+                contentContainerStyle={{ padding: 20, gap: 12 }}
               >
-                {memberPicker}
+                <Text accessibilityRole="header" style={s.section}>
+                  {archiveSheet.title}
+                </Text>
+                <Text style={s.body}>{archiveSheet.message}</Text>
                 {!!error && (
                   <Text accessibilityRole="alert" style={s.error}>
                     {error}
                   </Text>
                 )}
                 <Button
-                  title={busy ? "Saving members…" : "Save members"}
+                  destructive
                   disabled={busy}
-                  onPress={() => void submit()}
+                  title={archiveSheet.action}
+                  onPress={() => changeArchiveState(true)}
                 />
-              </DetailPage>
-            )}
-          </ScrollView>
-        </KeyboardAvoidingView>
-      ) : (
-        addPersonEditor
+                <Button
+                  secondary
+                  disabled={busy}
+                  title="Cancel"
+                  onPress={cancelConfirmation}
+                />
+              </ScrollView>
+            </SafeAreaView>
+          </View>
+        </Modal>
       )}
-      {editingPerson && selectedSavedPerson && (
-        <EditPersonSheet
-          key={selectedSavedPerson.id}
-          person={selectedSavedPerson}
-          busy={busy}
-          error={error}
-          onClose={() => {
-            if (saving.current) return;
-            setEditingPerson(false);
-            setError("");
-          }}
-          onSave={(details) =>
-            save(
-              (current) =>
-                editLocalPerson(current, selectedSavedPerson.id, details),
-              () => setEditingPerson(false),
-            )
-          }
-        />
+      {confirmation === "delete" && selectedSavedPerson && (
+        <Modal
+          transparent
+          animationType="slide"
+          onRequestClose={cancelConfirmation}
+        >
+          <View
+            style={{
+              flex: 1,
+              justifyContent: "center",
+              alignItems: "center",
+              padding: 24,
+              backgroundColor: "rgba(0,0,0,0.5)",
+            }}
+          >
+            <View
+              accessibilityViewIsModal
+              style={[
+                s.card,
+                { width: "100%", maxWidth: 340, padding: 20, gap: 16 },
+              ]}
+            >
+              <Text accessibilityRole="header" style={s.section}>
+                Delete {selectedSavedPerson.name}?
+              </Text>
+              {!!error && (
+                <Text accessibilityRole="alert" style={s.error}>
+                  {error}
+                </Text>
+              )}
+              <View style={{ flexDirection: "row", gap: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    title="No"
+                    secondary
+                    disabled={busy}
+                    onPress={cancelConfirmation}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    title="Yes"
+                    destructive
+                    disabled={busy}
+                    onPress={() => void submitPersonDeletion()}
+                  />
+                </View>
+              </View>
+            </View>
+          </View>
+        </Modal>
       )}
-      <Sheet
-        visible={confirmDelete && !!selectedSavedPerson}
-        title="Delete saved person?"
-        onClose={cancelPersonDeletion}
-        footer={
-          <>
-            <Button
-              title="Cancel"
-              secondary
-              disabled={busy}
-              onPress={cancelPersonDeletion}
-            />
-            <ContextAction
-              title={busy ? "Deleting…" : "Delete person"}
-              danger
-              disabled={busy}
-              onPress={() => void submitPersonDeletion()}
-            />
-          </>
-        }
-      >
-        <Text style={s.body}>
-          {selectedSavedPerson?.name} will be removed from Saved people and
-          vault rosters. Existing records and payment history will stay.
-        </Text>
-        {!!error && (
-          <Text accessibilityRole="alert" style={s.error}>
-            {error}
-          </Text>
-        )}
-      </Sheet>
-      <Sheet
-        visible={!!form && !managing && !personEditor}
-        title={sheetTitle}
-        onClose={close}
+      <StackPage
+        busy={busy}
+        visible={!!form && !managing}
+        title={formTitle}
+        onBack={close}
       >
         {form === "record" && (
           <>
@@ -1512,7 +1595,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           </Text>
         )}
         {busy && <ActivityIndicator color={c.accent} />}
-      </Sheet>
+      </StackPage>
     </MobileShell>
   );
 }

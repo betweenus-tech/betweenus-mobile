@@ -1,19 +1,26 @@
+import { StackPage } from "../navigation/StackPage";
 import React, { useState } from "react";
 import { Text } from "react-native";
-import { Button, Field, Sheet, useUi } from "../offline/ui";
+import { Button, Field, useUi } from "../offline/ui";
 import { personFields, type SavedPerson } from "./model";
 import type { PersonDetails } from "./localMutations";
 
-export default function EditPersonSheet({
+export default function SavedPersonForm({
   person,
   busy,
-  error,
+  children,
+  deletionReason,
+  saveError,
+  onDelete,
   onSave,
   onClose,
 }: {
   person: SavedPerson;
   busy: boolean;
-  error: string;
+  children: React.ReactNode;
+  deletionReason?: string;
+  saveError?: string;
+  onDelete: () => void;
   onSave: (details: PersonDetails) => Promise<void>;
   onClose: () => void;
 }) {
@@ -39,7 +46,12 @@ export default function EditPersonSheet({
   }
 
   return (
-    <Sheet visible title="Edit person" onClose={onClose}>
+    <StackPage
+      title={person.name}
+      backLabel="Back to People"
+      onBack={onClose}
+      busy={busy}
+    >
       <Field
         label="Person name"
         value={name}
@@ -64,17 +76,25 @@ export default function EditPersonSheet({
         maxLength={40}
         editable={!busy}
       />
-      {!!(validation || error) && (
+      {children}
+      {validation || saveError ? (
         <Text accessibilityRole="alert" style={s.error}>
-          {validation || error}
+          {validation || saveError}
         </Text>
-      )}
+      ) : null}
       <Button
-        title={busy ? "Saving…" : "Save changes"}
+        title={busy ? "Saving…" : "Save"}
+        large
         disabled={busy}
         onPress={() => void submit()}
       />
-      <Button title="Cancel" secondary disabled={busy} onPress={onClose} />
-    </Sheet>
+      <Button
+        title="Delete"
+        destructive
+        disabled={busy || !!deletionReason}
+        onPress={onDelete}
+      />
+      {!!deletionReason && <Text style={s.small}>{deletionReason}</Text>}
+    </StackPage>
   );
 }

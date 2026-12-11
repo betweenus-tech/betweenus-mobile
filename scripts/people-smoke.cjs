@@ -1,3 +1,4 @@
+const { activeText } = require("./active-text.cjs");
 // Saved People UI + storage/API boundaries. All external requests intercepted or blocked.
 const { chromium, expect } = require("@playwright/test");
 const assert = require("node:assert/strict");
@@ -39,7 +40,7 @@ async function checkContactReplacement(page, first, second) {
   await expect(button("Use custom entry instead")).toHaveCount(0);
   await picker.click();
   await expect(
-    page.getByText("No replacement contact selected."),
+    activeText(page, "No replacement contact selected."),
   ).toBeVisible();
   await expect(useFirst).toBeVisible();
   await picker.click();
@@ -54,7 +55,7 @@ async function checkContactReplacement(page, first, second) {
   await phone.fill("");
   await picker.click();
   await expect(
-    page.getByText("No replacement contact selected."),
+    activeText(page, "No replacement contact selected."),
   ).toBeVisible();
   await expect(draftName).toHaveValue("Edited second contact");
   await expect(email).toHaveValue("edited@example.com");
@@ -133,9 +134,9 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await page.goto(offlineURL);
   await expect(page.getByLabel("Offline receivable")).toHaveText("—");
   await expect(
-    page.getByText("Incomplete total · Rate needed for AED"),
+    activeText(page, "Incomplete total · Rate needed for AED"),
   ).toBeVisible();
-  await expect(page.getByText("AED 100.00", { exact: true })).toBeVisible();
+  await expect(activeText(page, "AED 100.00", { exact: true })).toBeVisible();
   assert.equal(
     await page.evaluate(
       () =>
@@ -147,10 +148,10 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await tab("People");
   await button("+ Add person").click();
   await button("Choose phone contact").click();
-  await page
-    .getByText(
-      /Phone Contacts.*unavailable|Phone contact selection.*available|custom entry/i,
-    )
+  await activeText(
+    page,
+    /Phone Contacts.*unavailable|Phone contact selection.*available|custom entry/i,
+  )
     .first()
     .waitFor();
   await page.getByLabel("Person name", { exact: true }).fill("Sam");
@@ -165,8 +166,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
     };
   });
   await button("Save person").click();
-  await page
-    .getByText(/Not saved:/)
+  await activeText(page, /Not saved:/)
     .first()
     .waitFor();
   assert.equal(
@@ -179,7 +179,13 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await page.evaluate(() => (Storage.prototype.setItem = window.__setItem));
   await button("Save person").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await page.getByText("sam@example.com", { exact: true }).waitFor();
+  await expect(button("+ Add person")).toBeVisible();
+  await button("Open saved person Sam, sam@example.com").click();
+  await expect(
+    page.getByLabel("Email · optional", { exact: true }),
+  ).toHaveValue("sam@example.com");
+  await page.getByLabel("Person name", { exact: true }).fill("Unsaved name");
+  await button("Debts and records").click();
   await button("Add debt for this person").click();
   await expect(page.getByLabel("Person's name", { exact: true })).toHaveValue(
     "Sam",
@@ -191,20 +197,26 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
     .fill("Explicitly linked loan");
   await button("Save personal record").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await page.getByText("Explicitly linked loan", { exact: true }).click();
+  await activeText(page, "Explicitly linked loan", { exact: true }).click();
   await button("Record repayment").click();
   await page.getByLabel("Payment amount · USD", { exact: true }).fill("5");
   await button("Save payment").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await button("‹ Back to person").click();
-  await page.getByText("Owed to you · USD 5.00", { exact: true }).waitFor();
-  await button("‹ Back to People").click();
+  await button("Back to person").click();
+  await expect(page.getByLabel("Person name", { exact: true })).toHaveValue(
+    "Unsaved name",
+  );
+  await expect(button("Add debt for this person")).toBeVisible();
+  await activeText(page, "Owed to you · USD 5.00", { exact: true }).waitFor();
+  await button("Back to People").click();
   await button("+ Add person").click();
   await page.getByLabel("Person name", { exact: true }).fill("Sam");
   await button("Save person").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await page.getByText("Owed to you · USD 0.00", { exact: true }).waitFor();
-  await tab("People");
+  await button("Open saved person Sam").click();
+  await button("Debts and records").click();
+  await activeText(page, "Owed to you · USD 0.00", { exact: true }).waitFor();
+  await button("Back to People").click();
   await expect(button("+ Add person")).toBeVisible();
   for (const width of [320, 430]) {
     await page.setViewportSize({ width, height: 932 });
@@ -244,14 +256,17 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
         .fill(second.email);
       await button("Save person").click();
       await expect(page.getByRole("dialog")).toBeHidden();
+    } else {
+      await button("Back to People").click();
     }
-    await button("‹ Back to People").click();
     await button("+ Add person").click();
     const before = await page.evaluate(() =>
       localStorage.getItem("betweenus.offline-ledger.v1"),
     );
     await checkContactReplacement(page, first, second);
-    await expect(page.getByText(second.email, { exact: true })).toBeVisible();
+    await expect(
+      page.getByLabel("Email · optional", { exact: true }),
+    ).toHaveValue(second.email);
     assert.equal(
       await page.evaluate(() =>
         localStorage.getItem("betweenus.offline-ledger.v1"),
@@ -259,7 +274,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
       before,
     );
   }
-  await button("‹ Back to People").click();
+  await button("Back to People").click();
   await button("+ Add person").click();
   const unmatched = {
     name: "Unmatched replacement",
@@ -283,7 +298,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await email.fill("bad-email");
   await button("Save person").click();
   await expect(
-    page.getByText("Enter a valid email, or leave it blank."),
+    activeText(page, "Enter a valid email, or leave it blank."),
   ).toBeVisible();
   await expect(email).toHaveValue("bad-email");
   await expect(phone).toHaveValue(unmatched.phones[1]);
@@ -291,7 +306,8 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await phone.fill("invalid");
   await button("Save person").click();
   await expect(
-    page.getByText(
+    activeText(
+      page,
       "Enter a phone number up to 40 characters, or leave it blank.",
     ),
   ).toBeVisible();
@@ -461,7 +477,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   };
   await account.goto(accountURL);
   await at("People");
-  await account.getByText("Directory unavailable", { exact: true }).waitFor();
+  await activeText(account, "Directory unavailable", { exact: true }).waitFor();
   await ab("+ Add person").click();
   fail = false;
   hold = true;
@@ -489,8 +505,9 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   });
   holdCreate = false;
   await account.getByRole("dialog").waitFor({ state: "hidden" });
-  await account.getByText("borrower@example.com", { exact: true }).waitFor();
-  await ab("‹ Back to People").click();
+  await expect(
+    ab("Open saved person Account Sam, borrower@example.com"),
+  ).toBeVisible();
   await expect(ab("+ Add person")).toBeDisabled();
   await at("Vaults");
   await ab("Create vault").click();
@@ -501,11 +518,10 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
     .getByLabel("Email · optional", { exact: true })
     .fill("vault-member@example.com");
   await ab("Save person").click();
-  await ab("Choose vault members").click();
   await expect(
     account.getByRole("checkbox", { name: /Vault Sam/ }),
   ).toBeChecked();
-  await account.getByLabel("Close details", { exact: true }).click();
+  await account.getByLabel("Back", { exact: true }).click();
   await at("People");
   const vaultPerson = ab(
     "Open saved person Vault Sam, vault-member@example.com",
@@ -526,11 +542,12 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
     { name: "Account Sam", email: "borrower@example.com" },
     { name: "Vault Sam", email: "vault-member@example.com" },
   );
+  await ab("Back to People").waitFor();
   await expect(
-    account.getByText("vault-member@example.com", { exact: true }),
+    activeText(account, "vault-member@example.com", { exact: true }),
   ).toBeVisible();
   assert.equal(people.length, 2);
-  await ab("‹ Back to People").click();
+  await ab("Back to People").click();
   await account.getByRole("dialog").waitFor({ state: "hidden" });
   await expect(
     ab("Open saved person Account Sam, borrower@example.com"),
@@ -541,14 +558,14 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await expect(
     account.getByLabel("Borrower email", { exact: true }),
   ).toHaveValue("borrower@example.com");
-  await account.getByLabel("Close", { exact: true }).click();
+  await account.getByLabel("Back", { exact: true }).click();
   await account.getByRole("dialog").waitFor({ state: "hidden" });
   await at("Home");
   await ab("Add debt").click();
   await expect(
     account.getByLabel("Borrower email", { exact: true }),
   ).toHaveValue("");
-  await account.getByLabel("Close", { exact: true }).click();
+  await account.getByLabel("Back", { exact: true }).click();
   await at("People");
   await expect(ab("+ Add person")).toBeVisible();
   await ab("Open saved person Account Sam, borrower@example.com").click();
@@ -561,7 +578,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   fail = true;
   await account.reload();
   await at("People");
-  await account.getByText("Directory unavailable", { exact: true }).waitFor();
+  await activeText(account, "Directory unavailable", { exact: true }).waitFor();
   fail = false;
   await ab("Retry saved people").click();
   await ab("Open saved person Account Sam, borrower@example.com").waitFor();
@@ -573,9 +590,9 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await account
     .getByLabel("Email address", { exact: true })
     .fill("bob@example.com");
-  await account.getByText("Email me a code", { exact: true }).click();
+  await activeText(account, "Email me a code", { exact: true }).click();
   await account.getByLabel("Email code", { exact: true }).fill("123456");
-  await account.getByText("Verify & sign in", { exact: true }).click();
+  await activeText(account, "Verify & sign in", { exact: true }).click();
   await at("People");
   await held.route.fulfill({
     status: 200,
@@ -584,7 +601,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   });
   await account.waitForTimeout(150);
   assert.equal(
-    await account.getByText("Account Sam", { exact: true }).count(),
+    await activeText(account, "Account Sam", { exact: true }).count(),
     0,
     "late prior-owner directory response is isolated",
   );

@@ -3,6 +3,7 @@ import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DEMO } from "../src/api";
+import { PageStack } from "../src/navigation/PageStack";
 import OfflineHome from "../src/offline/OfflineHome";
 import BrandMark from "../src/BrandMark";
 import { NavigationRow, useUi } from "../src/offline/ui";
@@ -62,11 +63,17 @@ export default function Home() {
           </SafeAreaView>
         }
       >
-        <SharedHome onExit={() => void choose(null)} />
+        <PageStack>
+          <SharedHome onExit={() => void choose(null)} />
+        </PageStack>
       </Suspense>
     );
   if (mode === "offline")
-    return <OfflineHome onExit={() => void choose(null)} />;
+    return (
+      <PageStack>
+        <OfflineHome onExit={() => void choose(null)} />
+      </PageStack>
+    );
   return (
     <SafeAreaView style={s.safe}>
       <ScrollView

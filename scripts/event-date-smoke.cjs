@@ -1,3 +1,4 @@
+const { activeText } = require("./active-text.cjs");
 // Web fallback/calendar contract only. Does not claim native picker gesture verification.
 const { chromium, expect } = require("@playwright/test");
 const assert = require("node:assert/strict");
@@ -22,7 +23,8 @@ const origin = process.env.EVENT_DATE_TEST_URL || "http://localhost:8094";
     external.push(route.request().url());
     return route.abort();
   });
-  await page.clock.setFixedTime(new Date("2026-11-21T22:30:00Z"));
+  // Exercise the Dubai date boundary while allowing page animations to finish.
+  await page.clock.install({ time: new Date("2026-11-21T22:30:00Z") });
   const button = (name) => page.getByRole("button", { name, exact: true });
   await page.goto(origin);
   await button("Use offline — free").click();
@@ -62,8 +64,8 @@ const origin = process.env.EVENT_DATE_TEST_URL || "http://localhost:8094";
   await button("Next").click();
   await button("Save event").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await page.getByText("2020-03-29 · Paid by You", { exact: true }).waitFor();
-  await button("‹ Back to vault").click();
+  await activeText(page, "2020-03-29 · Paid by You", { exact: true }).waitFor();
+  await button("Back to vault").click();
   await button("Add event expense").click();
   await expect(input).toHaveValue("2026-11-22");
   await input.fill("2028-02-29");
@@ -73,11 +75,11 @@ const origin = process.env.EVENT_DATE_TEST_URL || "http://localhost:8094";
   await button("Next").click();
   await button("Save event").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await page.getByText("2028-02-29 · Paid by You", { exact: true }).waitFor();
+  await activeText(page, "2028-02-29 · Paid by You", { exact: true }).waitFor();
   await page.reload();
   await page.getByRole("tab", { name: "Vaults", exact: true }).click();
-  await page.getByText("Calendar test", { exact: true }).click();
-  await page.getByText("Past event", { exact: true }).waitFor();
+  await activeText(page, "Calendar test", { exact: true }).click();
+  await activeText(page, "Past event", { exact: true }).waitFor();
   const ledger = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("betweenus.offline-ledger.v1")),
   );

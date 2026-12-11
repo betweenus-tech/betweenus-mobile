@@ -1,31 +1,31 @@
 import { Ionicons } from "@expo/vector-icons";
+import GlassBackdrop from "../appearance/GlassBackdrop";
 import { palettes, type ThemeColors } from "../appearance/colors";
 import { useAppearance } from "../appearance/AppearanceProvider";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import {
-  Modal,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TextInputProps,
   View,
 } from "react-native";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 export function Button({
   title,
   accessibilityLabel,
   onPress,
   secondary = false,
+  destructive = false,
+  large = false,
   disabled = false,
 }: {
   title: string;
   accessibilityLabel?: string;
   onPress: () => void;
   secondary?: boolean;
+  destructive?: boolean;
+  large?: boolean;
   disabled?: boolean;
 }) {
   const { c, s } = useUi();
@@ -33,11 +33,29 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[s.button, secondary && s.secondary, disabled && { opacity: 0.5 }]}
+      style={({ pressed }) => [
+        s.button,
+        pressed && s.pressed,
+        large && { minHeight: 56, justifyContent: "center" },
+        disabled && { opacity: 0.5 },
+      ]}
     >
-      <Text style={[s.buttonText, secondary && { color: c.accent }]}>
+      <GlassBackdrop
+        radius={large ? 28 : 24}
+        disabled={disabled}
+        tint={destructive ? c.errorSurface : secondary ? undefined : c.action}
+      />
+      <Text
+        style={[
+          s.buttonText,
+          large && { fontSize: 18 },
+          secondary && { color: c.accent },
+          destructive && { color: c.errorText },
+        ]}
+      >
         {title}
       </Text>
     </Pressable>
@@ -71,10 +89,15 @@ export function ContextAction({
       disabled={disabled}
       style={({ pressed }) => [
         s.contextAction,
-        pressed && { backgroundColor: c.pale },
+        pressed && s.pressed,
         disabled && { opacity: 0.5 },
       ]}
     >
+      <GlassBackdrop
+        radius={24}
+        disabled={disabled}
+        tint={danger ? c.errorSurface : undefined}
+      />
       {icon && <Ionicons aria-hidden name={icon} size={18} color={color} />}
       <Text style={[s.label, { color, flexShrink: 1 }]}>{title}</Text>
     </Pressable>
@@ -221,118 +244,23 @@ export function Choice({
       aria-pressed={active}
       disabled={disabled}
       onPress={onPress}
-      style={[
+      style={({ pressed }) => [
         s.choice,
-        active && s.choiceActive,
+        pressed && s.pressed,
         disabled && { opacity: 0.55 },
       ]}
     >
+      <GlassBackdrop
+        radius={22}
+        disabled={disabled}
+        tint={active ? c.action : undefined}
+      />
       <Text
         style={{ fontWeight: "600", color: active ? c.onAction : c.accent }}
       >
         {title}
       </Text>
     </Pressable>
-  );
-}
-export function DetailPage({
-  title,
-  backLabel,
-  onBack,
-  busy,
-  children,
-}: {
-  title: string;
-  backLabel: string;
-  onBack: () => void;
-  busy: boolean;
-  children: React.ReactNode;
-}) {
-  const { s } = useUi();
-  return (
-    <View style={{ gap: 18 }}>
-      <ContextAction
-        title={backLabel}
-        icon="chevron-back"
-        disabled={busy}
-        onPress={onBack}
-      />
-      <Text accessibilityRole="header" style={s.title}>
-        {title}
-      </Text>
-      {children}
-    </View>
-  );
-}
-
-export function Sheet({
-  visible,
-  title,
-  onClose,
-  children,
-  footer,
-  scrollKey,
-  onRequestClose,
-}: {
-  visible: boolean;
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-  footer?: React.ReactNode;
-  scrollKey?: string | number;
-  onRequestClose?: () => void;
-}) {
-  const { c, s } = useUi();
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  useEffect(() => {
-    if (scrollKey !== undefined)
-      scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [scrollKey]);
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      onRequestClose={onRequestClose || onClose}
-    >
-      <SafeAreaProvider>
-        <SafeAreaView style={s.safe}>
-          <View style={[s.rowBetween, s.sheetHeader]}>
-            <Text accessibilityRole="header" style={[s.section, s.sheetTitle]}>
-              {title}
-            </Text>
-            <Pressable
-              accessibilityLabel="Close details"
-              accessibilityRole="button"
-              onPress={onClose}
-              style={({ pressed }) => [
-                s.sheetClose,
-                pressed && { backgroundColor: c.selection },
-              ]}
-            >
-              <Ionicons
-                name="close"
-                size={24}
-                color={c.ink}
-                allowFontScaling={false}
-              />
-            </Pressable>
-          </View>
-          <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
-          >
-            <ScrollView
-              ref={scrollRef}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={s.sheet}
-            >
-              {children}
-            </ScrollView>
-            {footer && <View style={s.sheetFooter}>{footer}</View>}
-          </KeyboardAvoidingView>
-        </SafeAreaView>
-      </SafeAreaProvider>
-    </Modal>
   );
 }
 function createUiStyles(c: ThemeColors) {
@@ -346,23 +274,29 @@ function createUiStyles(c: ThemeColors) {
       paddingBottom: 28,
       gap: 18,
     },
-    sheetHeader: {
+    formHeader: {
       width: "100%",
       maxWidth: 650,
       alignSelf: "center",
       paddingHorizontal: 24,
       paddingTop: 12,
     },
-    sheetTitle: { flex: 1 },
-    sheetClose: {
+    formTitle: { flex: 1 },
+    backButton: {
       width: 44,
       height: 44,
       borderRadius: 22,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: c.selected,
     },
-    sheet: {
+    listPageBody: {
+      flex: 1,
+      width: "100%",
+      maxWidth: 650,
+      alignSelf: "center",
+      paddingTop: 12,
+    },
+    formBody: {
       width: "100%",
       maxWidth: 650,
       alignSelf: "center",
@@ -371,7 +305,7 @@ function createUiStyles(c: ThemeColors) {
       paddingBottom: 60,
       gap: 18,
     },
-    sheetFooter: {
+    formFooter: {
       width: "100%",
       maxWidth: 650,
       alignSelf: "center",
@@ -413,7 +347,7 @@ function createUiStyles(c: ThemeColors) {
       letterSpacing: -1.3,
       color: c.ink,
     },
-    body: { fontSize: 14, lineHeight: 22, color: c.muted },
+    body: { fontSize: 15, lineHeight: 22, color: c.muted },
     small: { fontSize: 12, lineHeight: 18, color: c.muted },
     section: {
       fontSize: 21,
@@ -426,42 +360,42 @@ function createUiStyles(c: ThemeColors) {
       backgroundColor: c.surface,
       borderWidth: 1,
       borderColor: c.inputBorder,
-      borderRadius: 12,
+      borderRadius: 16,
       padding: 15,
       fontSize: 16,
       color: c.ink,
       minHeight: 52,
     },
     button: {
-      backgroundColor: c.action,
+      minHeight: 48,
+      justifyContent: "center",
       padding: 16,
-      borderRadius: 13,
+      borderRadius: 24,
       alignItems: "center",
     },
     buttonText: { color: c.onAction, fontSize: 14, fontWeight: "600" },
-    secondary: { backgroundColor: c.pale },
+    pressed: { transform: [{ scale: 0.98 }] },
     choice: {
-      borderRadius: 20,
-      backgroundColor: c.pale,
+      borderRadius: 22,
+      justifyContent: "center",
       paddingVertical: 12,
       paddingHorizontal: 15,
       minHeight: 44,
     },
-    choiceActive: { backgroundColor: c.action },
     contextAction: {
       alignSelf: "flex-start",
       minHeight: 48,
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
-      paddingHorizontal: 8,
+      paddingHorizontal: 14,
       paddingVertical: 8,
-      borderRadius: 8,
+      borderRadius: 24,
     },
     list: {
       borderWidth: 1,
       borderColor: c.line,
-      borderRadius: 13,
+      borderRadius: 24,
       backgroundColor: c.surface,
       overflow: "hidden",
     },
@@ -470,8 +404,8 @@ function createUiStyles(c: ThemeColors) {
       flexDirection: "row",
       alignItems: "center",
       columnGap: 10,
-      paddingHorizontal: 13,
-      paddingVertical: 11,
+      paddingHorizontal: 16,
+      paddingVertical: 13,
     },
     disclosureBody: {
       borderTopWidth: 1,
@@ -481,14 +415,18 @@ function createUiStyles(c: ThemeColors) {
     },
     card: {
       padding: 16,
-      borderRadius: 18,
+      borderRadius: 24,
       backgroundColor: c.surface,
       borderWidth: 1,
       borderColor: c.line,
       gap: 9,
     },
-    cardTitle: { fontSize: 16, fontWeight: "600", color: c.ink },
-    line: { height: 1, backgroundColor: c.line },
+    cardTitle: { fontSize: 17, fontWeight: "600", color: c.ink },
+    line: {
+      height: StyleSheet.hairlineWidth,
+      marginHorizontal: 16,
+      backgroundColor: c.line,
+    },
     amount: {
       fontSize: 33,
       fontWeight: "600",

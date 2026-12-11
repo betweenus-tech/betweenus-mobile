@@ -1,3 +1,4 @@
+import { Button } from "./offline/ui";
 import { palettes, type ThemeColors } from "./appearance/colors";
 import { useAppearance } from "./appearance/AppearanceProvider";
 import React, { useEffect, useRef, useState } from "react";
@@ -217,20 +218,17 @@ export default function AuthGate({
                       />
                     </>
                   )}
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy}
-                    style={styles.button}
-                    onPress={() => void submit(sent)}
-                  >
-                    <Text style={styles.buttonText}>
-                      {busy
+                  <Button
+                    title={
+                      busy
                         ? "Please wait…"
                         : sent
                           ? "Verify & sign in"
-                          : "Email me a code"}
-                    </Text>
-                  </Pressable>
+                          : "Email me a code"
+                    }
+                    disabled={busy}
+                    onPress={() => void submit(sent)}
+                  />
                   {sent && (
                     <>
                       <Pressable
@@ -301,18 +299,11 @@ function createStyles(colors: ThemeColors) {
       padding: 16,
       borderWidth: 1,
       borderColor: colors.inputBorder,
-      borderRadius: 12,
+      borderRadius: 16,
       fontSize: 16,
       backgroundColor: colors.surface,
       color: colors.ink,
     },
-    button: {
-      backgroundColor: colors.action,
-      padding: 17,
-      borderRadius: 12,
-      alignItems: "center",
-    },
-    buttonText: { color: colors.onAction, fontWeight: "600" },
     link: { color: colors.accent, textAlign: "center", padding: 4 },
     error: { color: colors.errorText, lineHeight: 22 },
   });

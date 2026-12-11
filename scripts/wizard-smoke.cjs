@@ -1,3 +1,4 @@
+const { activeText } = require("./active-text.cjs");
 const { chromium, expect } = require("@playwright/test");
 const assert = require("node:assert/strict");
 const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
@@ -71,7 +72,7 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
     };
   await page.goto(url);
   await tab("Vaults");
-  await page.getByText("Weekly team", { exact: true }).click();
+  await activeText(page, "Weekly team", { exact: true }).click();
   await b("Add event expense").click();
   await field("Event title").fill("Manual training");
   await field("Event date").fill("2028-02-29");
@@ -83,7 +84,7 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
     fullPage: false,
   });
   await b("Next").click();
-  await page.getByText("14 participants", { exact: true }).waitFor();
+  await activeText(page, "14 participants", { exact: true }).waitFor();
   await page.screenshot({
     path: "/tmp/betweenus-wizard-people-430.png",
     fullPage: false,
@@ -108,7 +109,7 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await expect(field("Player 1 share (AED)")).toHaveValue("40");
   await expect(field("Player 2 share (AED)")).toHaveValue("60");
   await field("You share (AED)").fill("10");
-  await page.getByText("Over-allocated", { exact: true }).waitFor();
+  await activeText(page, "Over-allocated", { exact: true }).waitFor();
   await expect(b("Save event")).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(
@@ -127,7 +128,7 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await b("Back").click();
   await person("Player 2").click();
   await b("Next").click();
-  await page.getByText("Remaining to allocate", { exact: true }).waitFor();
+  await activeText(page, "Remaining to allocate", { exact: true }).waitFor();
   await expect(b("Save event")).toBeDisabled();
   await b("Back").click();
   await person("Player 2").click();
@@ -141,9 +142,9 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
-    const heading = await page
-      .getByText("Split and review", { exact: true })
-      .boundingBox();
+    const heading = await activeText(page, "Split and review", {
+      exact: true,
+    }).boundingBox();
     assert.ok(
       heading && heading.y >= 0 && heading.y < 220,
       "each step starts at its heading",
@@ -162,7 +163,7 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   });
   await b("Save event").click();
   await page
-    .getByRole("dialog")
+    .getByTestId("form-page")
     .getByText(/Not saved:.*Device full/)
     .waitFor();
   assert.equal(
@@ -176,19 +177,19 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await page.evaluate(() => (Storage.prototype.setItem = window.__setItem));
   await b("Save event").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await page.getByText("Owed to you · AED 100.00", { exact: true }).waitFor();
+  await activeText(page, "Owed to you · AED 100.00", { exact: true }).waitFor();
   await b("Record payment · Player 1").click();
   await field("Payment amount · AED").fill("20");
   await b("Save payment").click();
-  await page.getByText("Owed to you · AED 80.00", { exact: true }).waitFor();
+  await activeText(page, "Owed to you · AED 80.00", { exact: true }).waitFor();
   await b("Record payment · Player 1").click();
   await b("Use full remaining · AED 20.00").click();
   await b("Save payment").click();
-  await page.getByText("Owed to you · AED 60.00", { exact: true }).waitFor();
+  await activeText(page, "Owed to you · AED 60.00", { exact: true }).waitFor();
   await b("Payment history · Player 1").click();
   await b("Undo payment").last().click();
-  await page.getByText("Owed to you · AED 80.00", { exact: true }).waitFor();
-  await b("‹ Back to vault").click();
+  await activeText(page, "Owed to you · AED 80.00", { exact: true }).waitFor();
+  await b("Back to vault").click();
   await b("Add event expense").click();
   await field("Event title").fill("Team only");
   await field("Total amount (AED)").fill("30");
@@ -209,8 +210,8 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await b("Next").click();
   await b("Save event").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await page.getByText("Owed to you · AED 30.00", { exact: true }).waitFor();
-  await page.getByText(/Your own share AED 0.00/).waitFor();
+  await activeText(page, "Owed to you · AED 30.00", { exact: true }).waitFor();
+  await activeText(page, /Your own share AED 0.00/).waitFor();
   const paid = b("Mark Player 1 paid");
   await expect(paid.getByText("Paid", { exact: true })).toBeVisible();
   await paid.evaluate((button) => {
@@ -218,21 +219,22 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
     button.click();
   });
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByText("Owed to you · AED 27.85", { exact: true }).waitFor();
+  await activeText(page, "Owed to you · AED 27.85", { exact: true }).waitFor();
   await expect(paid).toHaveCount(0);
-  await page
-    .getByText("Share AED 2.15 · Paid in full", { exact: true })
-    .waitFor();
+  await activeText(page, "Share AED 2.15 · Paid in full", {
+    exact: true,
+  }).waitFor();
   await b("Payment history · Player 1").click();
   await b("Undo payment").click();
-  await page.getByText("Owed to you · AED 30.00", { exact: true }).waitFor();
+  await activeText(page, "Owed to you · AED 30.00", { exact: true }).waitFor();
   await expect(paid).toBeVisible();
   await page.reload();
   await tab("Vaults");
-  await page.getByText("Weekly team", { exact: true }).click();
-  await page.getByText("Events · 3", { exact: true }).waitFor();
+  await activeText(page, "Weekly team", { exact: true }).click();
+  await activeText(page, "Events · 3", { exact: true }).waitFor();
   await b("Vault settings").click();
   await b("Archive vault").click();
+  await b("Mark paid and archive").click();
   await tab("Settings");
   await b("Main currency, USD US Dollar").click();
   await field("Search currencies").fill("AED");
@@ -242,22 +244,29 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await tab("Home");
   await page
     .getByLabel("Offline receivable", { exact: true })
-    .filter({ hasText: "AED 160.00" })
+    .filter({ hasText: "AED 0.00" })
     .waitFor();
   const disk = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("betweenus.offline-ledger.v1")),
   );
   assert.equal(disk.version, 4);
-  assert.deepEqual(disk.vaults[0].events[0], { ...old, currency: "AED" });
+  assert.deepEqual(
+    { ...disk.vaults[0].events[0], payments: {} },
+    { ...old, currency: "AED" },
+  );
+  assert.equal(
+    disk.vaults[0].events[0].payments["old-p1"][0].amountMinor,
+    5000,
+  );
   assert.equal(disk.vaults[0].events[1].splitMode, "manual");
   assert.equal(disk.vaults[0].events[1].partialPayments, true);
   assert.equal(disk.vaults[0].events[2].partialPayments, false);
   assert.deepEqual(
     disk.vaults[0].events[2].payments.p1.map((payment) => payment.amountMinor),
-    [215, -215],
+    [215, -215, 215],
   );
   assert.equal(disk.vaults[0].events[1].shares.p1, 4000);
-  assert.equal(disk.vaults[0].events[1].payments.p1.length, 3);
+  assert.equal(disk.vaults[0].events[1].payments.p1.length, 4);
   assert.equal(disk.people.length, 14);
   assert.equal(
     disk.vaults[0].events[2].participants.some((p) => p.isSelf),
@@ -274,11 +283,11 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await page.setViewportSize({ width: 320, height: 932 });
   await tab("Vaults");
   await b("Archived vaults").click();
-  await page.getByText("Weekly team", { exact: true }).click();
+  await activeText(page, "Weekly team", { exact: true }).click();
   await b("Vault settings").click();
   await b("Reactivate vault").click();
   const earlierEvent = page.getByRole("button").filter({
-    has: page.getByText(old.title, { exact: true }),
+    has: activeText(page, old.title, { exact: true }),
   });
   const expectEarlierBalance = async (amount) => {
     await expect(
@@ -291,23 +300,16 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
       earlierEvent.getByText("You owe · AED 0.00", { exact: true }),
     ).toBeVisible();
   };
-  await expectEarlierBalance("50.00");
-  await earlierEvent.click();
-  await b("Record payment · Player 1").click();
-  await b("Use full remaining · AED 50.00").click();
-  await b("Save payment").click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await b("‹ Back to vault").click();
   await expectEarlierBalance("0.00");
   await page.setViewportSize({ width: 390, height: 932 });
   await page.reload();
   await tab("Vaults");
-  await page.getByText("Weekly team", { exact: true }).click();
+  await activeText(page, "Weekly team", { exact: true }).click();
   await expectEarlierBalance("0.00");
   await earlierEvent.click();
   await b("Payment history · Player 1").click();
   await b("Undo payment").click();
-  await b("‹ Back to vault").click();
+  await b("Back to vault").click();
   await expectEarlierBalance("50.00");
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);

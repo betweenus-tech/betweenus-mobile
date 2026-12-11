@@ -10,9 +10,7 @@ export default function OfflineOverview({
   valuation,
   ready,
   busy,
-  onAddDebt,
   onCreateVault,
-  onPeople,
   onVaults,
   recordRow,
   vaultRow,
@@ -21,9 +19,7 @@ export default function OfflineOverview({
   valuation: ReturnType<typeof createValuation>;
   ready: boolean;
   busy: boolean;
-  onAddDebt: () => void;
   onCreateVault: () => void;
-  onPeople: () => void;
   onVaults: () => void;
   recordRow: (r: LocalRecord) => React.ReactNode;
   vaultRow: (v: Vault) => React.ReactNode;
@@ -31,7 +27,7 @@ export default function OfflineOverview({
   const { c, s } = useUi();
   const balance = valuation.balances([
     ...recordBalanceRows(ledger.records),
-    ...vaultBalanceRows(ledger.vaults),
+    ...vaultBalanceRows(ledger.vaults.filter((vault) => !vault.archived)),
   ]);
   return (
     <>
@@ -78,18 +74,13 @@ export default function OfflineOverview({
         <Text style={{ fontSize: 11, lineHeight: 17, color: c.onBalanceMuted }}>
           {ready && balance.missingCurrencies.length > 0
             ? incompleteLabel(balance.missingCurrencies)
-            : "Estimated using saved rates · Includes archived vaults"}
+            : "Personal records and active vaults · Estimated using saved rates"}
         </Text>
       </View>
       <View style={s.rowBetween}>
         <Text accessibilityRole="header" style={[s.section, { flexShrink: 1 }]}>
           Recent records
         </Text>
-        <ContextAction
-          title="+ Add debt"
-          disabled={!ready || busy}
-          onPress={onAddDebt}
-        />
       </View>
       {ledger.records.length > 0 ? (
         <View style={s.list}>
@@ -105,11 +96,6 @@ export default function OfflineOverview({
           No personal records yet. Add money you lent or borrowed.
         </Text>
       )}
-      <ContextAction
-        title="All people"
-        icon="arrow-forward"
-        onPress={onPeople}
-      />
       <View style={s.rowBetween}>
         <Text accessibilityRole="header" style={[s.section, { flexShrink: 1 }]}>
           Your vaults

@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import GlassBackdrop from "./GlassBackdrop";
 import { useUi } from "../offline/ui";
 import { useAppearance } from "./AppearanceProvider";
 import { appearancePreferences } from "./preference";
@@ -24,6 +25,7 @@ export default function AppearanceSettings() {
           role="group"
           accessibilityLabel="Appearance"
         >
+          <GlassBackdrop radius={28} />
           {appearancePreferences.map((option) => {
             const { label, icon } = options[option];
             const selected = preference === option;
@@ -45,12 +47,11 @@ export default function AppearanceSettings() {
                 style={({ pressed }) => [
                   styles.option,
                   {
-                    borderColor: selected ? c.action : c.inputBorder,
                     backgroundColor: selected
                       ? c.action
                       : pressed
                         ? c.pale
-                        : c.surface,
+                        : "transparent",
                   },
                   busy && styles.busy,
                 ]}
@@ -85,14 +86,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   heading: { maxWidth: "100%" },
-  options: { flexDirection: "row", gap: 8 },
+  options: { flexDirection: "row", padding: 3, borderRadius: 28 },
   option: {
     width: 44,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: 22,
   },
   busy: { opacity: 0.55 },
 });

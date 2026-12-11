@@ -4,7 +4,8 @@ import React from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import BrandMark from "../BrandMark";
+import { PageViewport } from "./PageStack";
+import GlassBackdrop from "../appearance/GlassBackdrop";
 export type Tab = "home" | "people" | "vaults" | "settings";
 const tabs: Array<{
   key: Tab;
@@ -35,119 +36,153 @@ const tabs: Array<{
 export default function MobileShell({
   tab,
   onTabChange,
-  mode,
   tabsDisabled = false,
+  onAddDebt,
+  addDebtDisabled = false,
   children,
 }: {
   tab: Tab;
   onTabChange: (tab: Tab) => void;
-  mode: string;
   tabsDisabled?: boolean;
+  onAddDebt?: () => void;
+  addDebtDisabled?: boolean;
   children: React.ReactNode;
 }) {
   const { scheme, colors } = useAppearance();
   const styles = stylesByScheme[scheme];
+
   return (
-    <SafeAreaView edges={["top", "left", "right"]} style={styles.safe}>
-      <View style={styles.header}>
-        <View style={styles.brand}>
-          <BrandMark size={27} />
-          <Text style={styles.brandText}>BetweenUs</Text>
-        </View>
-        <Text style={styles.mode}>{mode}</Text>
-      </View>
-      <View style={styles.content}>{children}</View>
-      <SafeAreaView
-        edges={{ bottom: Platform.OS === "ios" ? "maximum" : "additive" }}
-        style={styles.nav}
-        accessibilityRole="tablist"
-      >
-        {tabs.map((item) => (
-          <Pressable
-            key={item.key}
-            accessibilityRole="tab"
-            accessibilityLabel={item.label}
-            accessibilityState={{
-              selected: tab === item.key,
-              disabled: tabsDisabled,
-            }}
-            disabled={tabsDisabled}
-            aria-selected={tab === item.key}
-            onPress={() => onTabChange(item.key)}
-            style={[styles.tab, tabsDisabled && { opacity: 0.5 }]}
-          >
-            <View style={[styles.icon, tab === item.key && styles.selected]}>
-              <Ionicons
-                name={tab === item.key ? item.selected : item.icon}
-                size={21}
-                color={tab === item.key ? colors.accent : colors.muted}
-              />
+    <PageViewport
+      tabs={
+        <SafeAreaView
+          edges={{ bottom: Platform.OS === "ios" ? "maximum" : "additive" }}
+          style={styles.nav}
+          accessibilityRole="tablist"
+        >
+          <View style={styles.dock}>
+            <GlassBackdrop radius={32} />
+            {tabs.map((item) => (
+              <Pressable
+                key={item.key}
+                accessibilityRole="tab"
+                accessibilityLabel={item.label}
+                accessibilityState={{
+                  selected: tab === item.key,
+                  disabled: tabsDisabled,
+                }}
+                disabled={tabsDisabled}
+                aria-selected={tab === item.key}
+                onPress={() => onTabChange(item.key)}
+                style={[
+                  styles.tab,
+                  tab === item.key && styles.selected,
+                  tabsDisabled && { opacity: 0.5 },
+                ]}
+              >
+                <View style={styles.icon}>
+                  <Ionicons
+                    name={tab === item.key ? item.selected : item.icon}
+                    size={21}
+                    color={tab === item.key ? colors.accent : colors.muted}
+                  />
+                </View>
+                <Text
+                  style={[
+                    styles.label,
+                    tab === item.key && {
+                      color: colors.accent,
+                      fontWeight: "700",
+                    },
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </SafeAreaView>
+      }
+    >
+      <SafeAreaView edges={["top", "left", "right"]} style={styles.safe}>
+        <View style={styles.content}>
+          {children}
+          {onAddDebt && (
+            <View pointerEvents="box-none" style={styles.actionRow}>
+              <Pressable
+                accessibilityLabel="Add debt"
+                accessibilityRole="button"
+                disabled={addDebtDisabled}
+                accessibilityState={{ disabled: addDebtDisabled }}
+                onPress={onAddDebt}
+                style={({ pressed }) => [
+                  styles.addDebt,
+                  { opacity: addDebtDisabled ? 0.5 : pressed ? 0.8 : 1 },
+                ]}
+              >
+                <Ionicons
+                  name="add"
+                  size={34}
+                  color="#082a20"
+                  allowFontScaling={false}
+                />
+              </Pressable>
             </View>
-            <Text
-              style={[
-                styles.label,
-                tab === item.key && { color: colors.accent, fontWeight: "700" },
-              ]}
-            >
-              {item.label}
-            </Text>
-          </Pressable>
-        ))}
+          )}
+        </View>
       </SafeAreaView>
-    </SafeAreaView>
+    </PageViewport>
   );
 }
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.paper },
-    header: {
-      width: "100%",
-      maxWidth: 760,
-      alignSelf: "center",
-      paddingHorizontal: 20,
-      paddingVertical: 8,
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      gap: 10,
-    },
-    brand: { flexDirection: "row", alignItems: "center", gap: 9 },
-    brandText: {
-      fontSize: 19,
-      fontWeight: "700",
-      letterSpacing: -0.8,
-      color: colors.ink,
-    },
-    mode: {
-      fontSize: 10,
-      fontWeight: "700",
-      letterSpacing: 0.6,
-      color: colors.muted,
-      flexShrink: 1,
-      textAlign: "right",
-    },
     content: { flex: 1 },
+    actionRow: {
+      position: "absolute",
+      alignSelf: "center",
+      width: "100%",
+      maxWidth: 540,
+      bottom: 12,
+      paddingHorizontal: 16,
+      alignItems: "flex-end",
+    },
+    addDebt: {
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      backgroundColor: "#91dfbf",
+      justifyContent: "center",
+      alignItems: "center",
+      boxShadow: "0 3px 10px rgba(0,0,0,0.20)",
+    },
     nav: {
       width: "100%",
       maxWidth: 760,
       alignSelf: "center",
-      flexDirection: "row",
-      backgroundColor: colors.nav,
-      borderTopColor: colors.line,
-      borderTopWidth: 1,
-      paddingTop: 6,
+      backgroundColor: colors.paper,
+      paddingHorizontal: 12,
+      paddingTop: 3,
       paddingBottom: 4,
+    },
+    dock: {
+      flexDirection: "row",
+      paddingHorizontal: 4,
+      paddingVertical: 4,
+      width: "100%",
+      maxWidth: 540,
+      alignSelf: "center",
     },
     tab: {
       flex: 1,
-      minHeight: Platform.OS === "ios" ? 48 : 58,
+      minHeight: 48,
+      borderRadius: 28,
       alignItems: "center",
       justifyContent: "center",
-      gap: 3,
+      gap: 1,
     },
     icon: {
-      width: 48,
-      height: 28,
+      width: 44,
+      height: 24,
       borderRadius: 15,
       alignItems: "center",
       justifyContent: "center",

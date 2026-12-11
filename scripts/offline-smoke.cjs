@@ -1,3 +1,4 @@
+const { activeText } = require("./active-text.cjs");
 // External network is blocked. Local preview assets remain reachable (no service worker claim).
 const { chromium, expect } = require("@playwright/test");
 const assert = require("node:assert/strict");
@@ -66,7 +67,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
   const pitchRow = page.getByRole("button").filter({
-    has: page.getByText("Pitch booking", { exact: true }),
+    has: activeText(page, "Pitch booking", { exact: true }),
   });
   const expectPitchBalance = async (amount) => {
     await expect(
@@ -81,6 +82,18 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   };
   await page.goto(origin);
   await button("Use offline — free").click();
+  const plus = button("Add debt");
+  await expect(plus).toBeEnabled();
+  const fab = await plus.boundingBox();
+  const dock = await page.getByRole("tablist").boundingBox();
+  assert.ok(fab && dock && fab.width === fab.height && fab.width >= 56);
+  assert.ok(fab.y + fab.height <= dock.y && fab.x > dock.x + dock.width / 2);
+  await plus.click();
+  await expect(
+    page.getByRole("heading", { name: "Add a personal record" }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await button("Back").click();
   for (const name of ["Home", "People", "Vaults", "Settings"]) {
     const box = await page
       .getByRole("tab", { name, exact: true })
@@ -99,11 +112,11 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await page.getByLabel("Total amount (USD)", { exact: true }).fill("630");
   await page.getByRole("switch", { name: "Partial payments" }).check();
   await button("Next").click();
-  await page.getByText("14 participants", { exact: true }).waitFor();
+  await activeText(page, "14 participants", { exact: true }).waitFor();
   await button("Next").click();
   await button("Save event").click();
-  await page.getByText("Owed to you · USD 585.00", { exact: true }).waitFor();
-  await page.getByText(/14 equal shares. Your own share USD 45.00/).waitFor();
+  await activeText(page, "Owed to you · USD 585.00", { exact: true }).waitFor();
+  await activeText(page, /14 equal shares. Your own share USD 45.00/).waitFor();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.screenshot({
     path: "/tmp/betweenus-tabs-event.png",
@@ -112,15 +125,17 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await tab("Home");
   await tab("Vaults");
   await expect(button("Active vaults")).toBeVisible();
-  await expect(page.getByText("Pitch booking", { exact: true })).toHaveCount(0);
-  await page.getByText("Friday football", { exact: true }).click();
-  await page.getByText("Pitch booking", { exact: true }).click();
+  await expect(activeText(page, "Pitch booking", { exact: true })).toHaveCount(
+    0,
+  );
+  await activeText(page, "Friday football", { exact: true }).click();
+  await activeText(page, "Pitch booking", { exact: true }).click();
   await tab("Vaults");
   await expect(button("Active vaults")).toBeVisible();
-  await expect(button("‹ Back to vault")).toHaveCount(0);
-  await page.getByText("Friday football", { exact: true }).click();
-  await page.getByText("Pitch booking", { exact: true }).click();
-  await button("‹ Back to vault").click();
+  await expect(button("Back to vault")).toHaveCount(0);
+  await activeText(page, "Friday football", { exact: true }).click();
+  await activeText(page, "Pitch booking", { exact: true }).click();
+  await button("Back to vault").click();
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 932 });
     await expectPitchBalance("585.00");
@@ -139,70 +154,109 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await button("Record payment · Player 1").click();
   await page.getByLabel("Payment amount · USD", { exact: true }).fill("46");
   await button("Save payment").click();
-  await page.getByText(/Payment cannot exceed/).waitFor();
+  await activeText(page, /Payment cannot exceed/).waitFor();
   await page.getByLabel("Payment amount · USD", { exact: true }).fill("20");
   await button("Save payment").click();
-  await page.getByText("Owed to you · USD 565.00", { exact: true }).waitFor();
-  await button("‹ Back to vault").click();
+  await activeText(page, "Owed to you · USD 565.00", { exact: true }).waitFor();
+  await button("Back to vault").click();
   await expectPitchBalance("565.00");
   await pitchRow.click();
   await button("Record payment · Player 1").click();
   await button("Use full remaining · USD 25.00").click();
   await button("Save payment").click();
-  await page.getByText("Owed to you · USD 540.00", { exact: true }).waitFor();
-  await button("‹ Back to vault").click();
+  await activeText(page, "Owed to you · USD 540.00", { exact: true }).waitFor();
+  await button("Back to vault").click();
   await expectPitchBalance("540.00");
   await pitchRow.click();
   await button("Payment history · Player 1").click();
   await button("Undo payment").last().click();
-  await page.getByText("Owed to you · USD 565.00", { exact: true }).waitFor();
-  await button("‹ Back to vault").click();
+  await activeText(page, "Owed to you · USD 565.00", { exact: true }).waitFor();
+  await button("Back to vault").click();
   await expectPitchBalance("565.00");
   await pitchRow.click();
   await button("Record payment · Player 1").click();
   await button("Use full remaining · USD 25.00").click();
   await button("Save payment").click();
-  await page.getByText("Owed to you · USD 540.00", { exact: true }).waitFor();
+  await activeText(page, "Owed to you · USD 540.00", { exact: true }).waitFor();
   await page.reload();
   await tab("Vaults");
-  await page.getByText("Friday football", { exact: true }).click();
+  await activeText(page, "Friday football", { exact: true }).click();
   await expectPitchBalance("540.00");
   await button("Vault settings").click();
   await button("Archive vault").click();
+  const archiveDialog = page.getByRole("dialog");
+  await expect(
+    archiveDialog.getByText(/Mark USD 540.00 in unpaid shares as paid/),
+  ).toBeVisible();
+  const confirmAction = archiveDialog.getByRole("button", {
+    name: "Mark paid and archive",
+  });
+  const cancelAction = archiveDialog.getByRole("button", { name: "Cancel" });
+  const confirmBox = await confirmAction.boundingBox();
+  const cancelBox = await cancelAction.boundingBox();
+  assert.ok(
+    cancelBox.y >= confirmBox.y + confirmBox.height &&
+      cancelBox.width === confirmBox.width,
+  );
+  assert.ok(cancelBox.y + cancelBox.height > page.viewportSize().height * 0.9);
+  await archiveDialog.getByRole("button", { name: "Cancel" }).click();
+  await expectPitchBalance("540.00");
+  await button("Archive vault").click();
+  await page.evaluate(() => {
+    window.__originalSet = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "betweenus.offline-ledger.v1") throw new Error("Device full");
+      return window.__originalSet.call(this, key, value);
+    };
+  });
+  await button("Mark paid and archive").click();
+  await expect(archiveDialog.getByRole("alert")).toContainText("Device full");
+  assert.equal(
+    await page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem("betweenus.offline-ledger.v1"))
+          .vaults[0].archived,
+    ),
+    false,
+  );
+  await page.evaluate(() => {
+    Storage.prototype.setItem = window.__originalSet;
+  });
+  await button("Mark paid and archive").click();
   await button("Reactivate vault").waitFor();
-  await button("‹ Back to Vaults").click();
+  await button("Back to Vaults").click();
   await tab("Home");
   await page
     .getByLabel("Offline receivable", { exact: true })
-    .filter({ hasText: "USD 540.00" })
+    .filter({ hasText: "USD 0.00" })
     .waitFor();
   await tab("Vaults");
   await button("Archived vaults").click();
   await expect(
-    page.getByText("Friday football", { exact: true }),
+    activeText(page, "Friday football", { exact: true }),
   ).toBeVisible();
   await tab("Vaults");
-  await expect(page.getByText("Friday football", { exact: true })).toHaveCount(
-    0,
-  );
+  await expect(
+    activeText(page, "Friday football", { exact: true }),
+  ).toHaveCount(0);
   await button("Archived vaults").click();
-  await page.getByText("Friday football", { exact: true }).click();
+  await activeText(page, "Friday football", { exact: true }).click();
   await button("Vault settings").click();
   await button("Reactivate vault").click();
   await button("Add event expense").click();
   await page.getByLabel("Event title", { exact: true }).fill("Next week");
   await page.getByLabel("Total amount (USD)", { exact: true }).fill("70");
   await button("Next").click();
-  await page.getByText("14 participants", { exact: true }).waitFor();
+  await activeText(page, "14 participants", { exact: true }).waitFor();
   for (const checkbox of await page.getByRole("checkbox").all())
     await expect(checkbox).toBeChecked();
   await button("Next").click();
   await button("Save event").click();
-  await page.getByText("Owed to you · USD 65.00", { exact: true }).waitFor();
-  await button("‹ Back to vault").click();
-  await page.getByText("Events · 2", { exact: true }).waitFor();
+  await activeText(page, "Owed to you · USD 65.00", { exact: true }).waitFor();
+  await button("Back to vault").click();
+  await activeText(page, "Events · 2", { exact: true }).waitFor();
   await tab("Home");
-  await button("+ Add debt").click();
+  await button("Add debt").click();
   await button("I borrowed money").click();
   await page.getByLabel("Person's name", { exact: true }).fill("Sam");
   await page.getByLabel("Amount · USD", { exact: true }).fill("120.50");
@@ -213,21 +267,21 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await button("Save personal record").click();
   await tab("People");
   await page.getByRole("button", { name: /^Sam ·? ?(?:1 record)/i }).click();
-  await page.getByText("You owe · USD 120.50", { exact: true }).waitFor();
-  await page.getByText("A little help", { exact: true }).click();
+  await activeText(page, "You owe · USD 120.50", { exact: true }).waitFor();
+  await activeText(page, "A little help", { exact: true }).click();
   await button("Record repayment").click();
   await page.getByLabel("Payment amount · USD", { exact: true }).fill("20.25");
   await button("Save payment").click();
-  await page.getByText("USD 100.25", { exact: true }).waitFor();
+  await activeText(page, "USD 100.25", { exact: true }).waitFor();
   await tab("Settings");
   await tab("People");
   await expect(button("Record repayment")).toHaveCount(0);
   await page.getByRole("button", { name: /^Sam ·? ?(?:1 record)/i }).click();
-  await page.getByText("A little help", { exact: true }).click();
+  await activeText(page, "A little help", { exact: true }).click();
   await tab("People");
-  await expect(button("‹ Back to person")).toHaveCount(0);
+  await expect(button("Back to person")).toHaveCount(0);
   await page.getByRole("button", { name: /^Sam ·? ?(?:1 record)/i }).click();
-  await page.getByText("A little help", { exact: true }).click();
+  await activeText(page, "A little help", { exact: true }).click();
   await page.evaluate(() => {
     window.__restoreStorageSetItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -238,30 +292,31 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   });
   await button("Repayment history").click();
   await button("Undo payment").click();
-  await page
-    .getByText(/Not saved:.*Your last saved records are unchanged/)
-    .waitFor();
-  await page.getByText("USD 100.25", { exact: true }).waitFor();
+  await activeText(
+    page,
+    /Not saved:.*Your last saved records are unchanged/,
+  ).waitFor();
+  await activeText(page, "USD 100.25", { exact: true }).waitFor();
   await page.evaluate(() => {
     Storage.prototype.setItem = window.__restoreStorageSetItem;
   });
   await button("Undo payment").click();
-  await page.getByText("USD 120.50", { exact: true }).waitFor();
+  await activeText(page, "USD 120.50", { exact: true }).waitFor();
   await button("Record repayment").click();
   await page.getByLabel("Payment amount · USD", { exact: true }).fill("20.25");
   await button("Save payment").click();
-  await button("‹ Back to person").click();
-  await page.getByText("Personal records · 1", { exact: true }).waitFor();
-  await button("‹ Back to People").click();
+  await button("Back to person").click();
+  await activeText(page, "Personal records · 1", { exact: true }).waitFor();
+  await button("Back to People").click();
   await button("+ Add debt").click();
   await page.getByLabel("Person's name", { exact: true }).fill(" sam ");
   await page.getByLabel("Amount · USD", { exact: true }).fill("10");
   await button("Save personal record").click();
-  await expect(page.getByText("sam", { exact: true })).toHaveCount(1);
-  await page.getByText("sam", { exact: true }).click();
-  await page.getByText("Personal records · 2", { exact: true }).waitFor();
-  await page.getByText("Owed to you · USD 10.00", { exact: true }).waitFor();
-  await page.getByText("You owe · USD 100.25", { exact: true }).waitFor();
+  await expect(activeText(page, "sam", { exact: true })).toHaveCount(1);
+  await activeText(page, "sam", { exact: true }).click();
+  await activeText(page, "Personal records · 2", { exact: true }).waitFor();
+  await activeText(page, "Owed to you · USD 10.00", { exact: true }).waitFor();
+  await activeText(page, "You owe · USD 100.25", { exact: true }).waitFor();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.screenshot({
     path: "/tmp/betweenus-tabs-people.png",
@@ -270,7 +325,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await tab("Home");
   await page
     .getByLabel("Offline receivable", { exact: true })
-    .filter({ hasText: "USD 615.00" })
+    .filter({ hasText: "USD 75.00" })
     .waitFor();
   for (const width of [320, 430]) {
     await page.setViewportSize({ width, height: 932 });
@@ -286,7 +341,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
     });
   }
   await tab("Settings");
-  await page.getByText("Storage & privacy", { exact: true }).waitFor();
+  await activeText(page, "Storage & privacy", { exact: true }).waitFor();
   await page.screenshot({
     path: "/tmp/betweenus-tabs-settings.png",
     fullPage: false,
@@ -295,18 +350,18 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await button("Use offline — free").click();
   await page
     .getByLabel("Offline receivable", { exact: true })
-    .filter({ hasText: "USD 615.00" })
+    .filter({ hasText: "USD 75.00" })
     .waitFor();
   await page.reload();
   await page
     .getByLabel("Offline receivable", { exact: true })
-    .filter({ hasText: "USD 615.00" })
+    .filter({ hasText: "USD 75.00" })
     .waitFor();
   await tab("People");
-  await page.getByText("sam", { exact: true }).click();
-  await page.getByText("Personal records · 2", { exact: true }).waitFor();
+  await activeText(page, "sam", { exact: true }).click();
+  await activeText(page, "Personal records · 2", { exact: true }).waitFor();
   await tab("Home");
-  await button("+ Add debt").click();
+  await button("Add debt").click();
   await page
     .getByLabel("Person's name", { exact: true })
     .fill("Long note test");
@@ -331,28 +386,53 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
     );
   }
   await longNoteRow.click();
-  await expect(page.getByText(longNote, { exact: true })).toBeVisible();
+  await expect(activeText(page, longNote, { exact: true })).toBeVisible();
   await tab("People");
-  await button("Open saved person Player 13").click();
-  await expect(button("Delete person")).toBeDisabled();
-  await expect(page.getByText(/including in archived vaults/)).toBeVisible();
-  await button("Edit person").click();
-  const edit = page
-    .getByRole("dialog")
-    .filter({ has: page.getByRole("heading", { name: "Edit person" }) });
-  const nameField = edit.getByLabel("Person name", { exact: true });
-  const emailField = edit.getByLabel("Email · optional", { exact: true });
-  const phoneField = edit.getByLabel("Phone · optional", { exact: true });
+  const playerRow = button("Open saved person Player 13");
+  await playerRow.scrollIntoViewIfNeeded();
+  const listOffset = () =>
+    playerRow.evaluate((row) => {
+      for (
+        let element = row.parentElement;
+        element;
+        element = element.parentElement
+      ) {
+        if (
+          element.scrollHeight > element.clientHeight &&
+          getComputedStyle(element).overflowY === "auto"
+        )
+          return element.scrollTop;
+      }
+      throw new Error("People list has no scroll container");
+    });
+  const previousOffset = await listOffset();
+  assert.ok(previousOffset > 0);
+  await playerRow.click();
+  await expect(button("Delete")).toBeDisabled();
+  await expect(activeText(page, /including in archived vaults/)).toBeVisible();
+  const nameField = page.getByLabel("Person name", { exact: true });
+  const emailField = page.getByLabel("Email · optional", { exact: true });
+  const phoneField = page.getByLabel("Phone · optional", { exact: true });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(nameField).toHaveValue("Player 13");
+  const saveBox = await button("Save").boundingBox();
+  const fieldBox = await nameField.boundingBox();
+  assert.ok(
+    saveBox &&
+      fieldBox &&
+      saveBox.height >= 56 &&
+      saveBox.width >= fieldBox.width - 1,
+  );
   await nameField.fill("Discard me");
-  await edit.getByRole("button", { name: "Cancel", exact: true }).click();
-  await button("Edit person").click();
+  await button("Back to People").click();
+  await expect.poll(listOffset).toBe(previousOffset);
+  await button("Open saved person Player 13").click();
   await expect(nameField).toHaveValue("Player 13");
   await nameField.fill("Renamed player");
   await emailField.fill("invalid");
   await phoneField.fill("+12345678");
-  await button("Save changes").click();
-  await expect(edit.getByRole("alert")).toContainText("valid email");
+  await button("Save").click();
+  await expect(page.getByRole("alert")).toContainText("valid email");
   await expect(nameField).toHaveValue("Renamed player");
   await emailField.fill("edited@example.org");
   await page.evaluate(() => {
@@ -362,45 +442,44 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
       return window.__restoreStorageSetItem.call(this, key, value);
     };
   });
-  await button("Save changes").click();
-  await expect(edit.getByRole("alert")).toContainText("Device full");
+  await button("Save").click();
+  await expect(page.getByRole("alert")).toContainText("Device full");
   await expect(phoneField).toHaveValue("+12345678");
   await page.evaluate(() => {
     Storage.prototype.setItem = window.__restoreStorageSetItem;
   });
-  await button("Save changes").click();
-  await expect(
-    page.getByRole("heading", { name: "Renamed player" }),
-  ).toBeVisible();
-  await expect(button("Delete person")).toBeDisabled();
-  await button("Edit person").click();
+  await button("Save").click();
+  await button("Open saved person Renamed player, edited@example.org").click();
+  await expect(button("Delete")).toBeDisabled();
   await expect(emailField).toHaveValue("edited@example.org");
   await phoneField.fill("");
   await emailField.fill("");
-  await button("Save changes").click();
-  await expect(edit).toHaveCount(0);
-  await button("‹ Back to People").click();
+  await button("Save").click();
+  await expect(nameField).toHaveCount(0);
   await button("+ Add person").click();
   await page
     .getByLabel("Person name", { exact: true })
     .fill("Unused saved person");
   await button("Save person").click();
   const unused = button("Open saved person Unused saved person");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(button("+ Add person")).toBeVisible();
+  await unused.click();
+  await phoneField.fill("+12025550123");
   await expect(
     page.getByRole("heading", { name: "Unused saved person" }),
   ).toBeVisible();
-  await button("Delete person").click();
+  await button("Delete").click();
   const confirmation = page.getByRole("dialog").filter({
-    has: page.getByRole("heading", { name: "Delete saved person?" }),
+    has: page.getByRole("heading", { name: "Delete Unused saved person?" }),
   });
-  await confirmation
-    .getByRole("button", { name: "Cancel", exact: true })
-    .click();
+  await confirmation.getByRole("button", { name: "No", exact: true }).click();
   await expect(confirmation).toHaveCount(0);
+  await expect(phoneField).toHaveValue("+12025550123");
   await expect(
     page.getByRole("heading", { name: "Unused saved person" }),
   ).toBeVisible();
-  await button("Delete person").click();
+  await button("Delete").click();
   await page.evaluate(() => {
     window.__restoreStorageSetItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -410,7 +489,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
     };
   });
   const confirmDelete = confirmation.getByRole("button", {
-    name: "Delete person",
+    name: "Yes",
     exact: true,
   });
   await confirmDelete.click();
@@ -428,12 +507,11 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await tab("People");
   await expect(unused).toHaveCount(0);
   await button("Open saved person Renamed player").click();
-  await expect(button("Delete person")).toBeDisabled();
-  await button("Edit person").click();
+  await expect(button("Delete")).toBeDisabled();
   await expect(nameField).toHaveValue("Renamed player");
   await expect(emailField).toHaveValue("");
   await expect(phoneField).toHaveValue("");
-  await edit.getByRole("button", { name: "Cancel", exact: true }).click();
+  await button("Back to People").click();
   assert.deepEqual(external, []);
   assert.deepEqual(failedResponses, []);
   assert.deepEqual(errors, []);

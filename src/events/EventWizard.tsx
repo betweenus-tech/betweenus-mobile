@@ -1,3 +1,4 @@
+import { StackPage } from "../navigation/StackPage";
 import { money, type Currency } from "../currency/model";
 import { palettes } from "../appearance/colors";
 import type { AppColorScheme } from "../appearance/preference";
@@ -10,7 +11,6 @@ import {
   ContextAction,
   Disclosure,
   Field,
-  Sheet,
   useUi,
   uiStyles,
 } from "../offline/ui";
@@ -324,299 +324,303 @@ function WizardSession({
 
   return (
     <>
-      <Sheet
-        visible={!addingPerson}
-        title="New event"
-        onClose={close}
-        scrollKey={step}
-        onRequestClose={back}
-        footer={
-          <View style={styles.footer}>
-            {preview?.remainingMinor != null &&
-              draft.splitMode === "manual" && (
-                <View
-                  style={[s.row, { justifyContent: "space-between" }]}
-                  accessibilityLiveRegion="polite"
-                >
-                  <Text style={s.label}>
-                    {preview.remainingMinor < 0
-                      ? "Over-allocated"
-                      : "Remaining to allocate"}
-                  </Text>
-                  <Text style={s.label}>
-                    {amountLabel(Math.abs(preview.remainingMinor))}
-                  </Text>
-                </View>
-              )}
-            <View style={[s.row, { justifyContent: "space-between" }]}>
-              {step > 0 ? (
-                <ContextAction
-                  title="Back"
-                  icon="chevron-back"
-                  disabled={locked}
-                  onPress={back}
-                />
-              ) : (
+      {steps.slice(0, step + 1).map((stepTitle, pageStep) => (
+        <StackPage
+          key={stepTitle}
+          busy={locked}
+          title="New event"
+          onBack={back}
+          footer={
+            <View style={styles.footer}>
+              {pageStep === 2 &&
+                preview?.remainingMinor != null &&
+                draft.splitMode === "manual" && (
+                  <View
+                    style={[s.row, { justifyContent: "space-between" }]}
+                    accessibilityLiveRegion="polite"
+                  >
+                    <Text style={s.label}>
+                      {preview.remainingMinor < 0
+                        ? "Over-allocated"
+                        : "Remaining to allocate"}
+                    </Text>
+                    <Text style={s.label}>
+                      {amountLabel(Math.abs(preview.remainingMinor))}
+                    </Text>
+                  </View>
+                )}
+              <View style={[s.row, { justifyContent: "space-between" }]}>
                 <ContextAction
                   title="Cancel"
                   disabled={locked}
                   onPress={close}
                 />
-              )}
-              {step < 2 ? (
-                <Button
-                  title="Next"
-                  disabled={
-                    locked || editingDate || (step === 1 && payerNeedsReview)
-                  }
-                  onPress={next}
-                />
-              ) : (
-                <Button
-                  title={
-                    locked
-                      ? "Saving event…"
-                      : retrying
-                        ? "Retry event save"
-                        : "Save event"
-                  }
-                  disabled={locked || !submission}
-                  onPress={() => void save()}
-                />
-              )}
+                {pageStep < 2 ? (
+                  <Button
+                    title="Next"
+                    disabled={
+                      locked ||
+                      editingDate ||
+                      (pageStep === 1 && payerNeedsReview)
+                    }
+                    onPress={next}
+                  />
+                ) : (
+                  <Button
+                    title={
+                      locked
+                        ? "Saving event…"
+                        : retrying
+                          ? "Retry event save"
+                          : "Save event"
+                    }
+                    disabled={locked || !submission}
+                    onPress={() => void save()}
+                  />
+                )}
+              </View>
             </View>
-          </View>
-        }
-      >
-        <View style={styles.header}>
-          <Text style={s.body}>
-            {vaultTitle} · Step {step + 1} of {steps.length}
-          </Text>
-          <View
-            style={styles.progress}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            {steps.map((label, index) => (
-              <View
-                key={label}
-                style={[styles.segment, index <= step && styles.completed]}
-              />
-            ))}
-          </View>
-          <Text style={s.section} accessibilityRole="header">
-            {steps[step]}
-          </Text>
-        </View>
-        {step === 0 && (
-          <>
-            <Field
-              label="Event title"
-              value={draft.title}
-              onChangeText={(title) => update({ title })}
-              maxLength={100}
-              editable={!locked}
-            />
-            <EventDateField
-              value={draft.date}
-              onChange={(date) => update({ date })}
-              onEditingChange={setEditingDate}
-              disabled={locked}
-            />
-            <Field
-              label={`Total amount (${currency})`}
-              value={draft.amount}
-              onChangeText={(amount) => update({ amount })}
-              keyboardType="decimal-pad"
-              inputMode="decimal"
-              editable={!locked}
-            />
-            <View style={styles.selection}>
-              <Text style={[s.label, styles.personText]}>Partial payments</Text>
-              <Switch
-                accessibilityLabel="Partial payments"
-                value={draft.partialPayments}
-                disabled={locked}
-                onValueChange={(partialPayments) => update({ partialPayments })}
-                trackColor={{ false: c.switchTrack, true: c.action }}
-                ios_backgroundColor={c.switchTrack}
-                thumbColor={c.switchThumb}
-              />
-            </View>
-          </>
-        )}
-
-        {step === 1 && (
-          <>
-            <View style={styles.selection}>
-              <Text style={[s.label, styles.personText]}>Include me</Text>
-              <Switch
-                accessibilityLabel="Include me"
-                value={draft.includeMe}
-                disabled={locked || (!draft.includeMe && count >= 100)}
-                onValueChange={(includeMe) => update({ includeMe })}
-                trackColor={{ false: c.switchTrack, true: c.action }}
-                ios_backgroundColor={c.switchTrack}
-                thumbColor={c.switchThumb}
-              />
-            </View>
-            <Text style={s.body} accessibilityLiveRegion="polite">
-              {count === 1 ? "1 participant" : `${count} participants`}
-              {count === 100 ? " · Maximum reached" : ""}
+          }
+        >
+          <View style={styles.header}>
+            <Text style={s.body}>
+              {vaultTitle} · Step {pageStep + 1} of {steps.length}
             </Text>
-            {!!members.length && (
-              <Disclosure
-                title="Vault members"
-                summary={`${members.filter((person) => selected.has(person.id)).length} selected`}
-                defaultExpanded
-              >
-                {personRows(members)}
-              </Disclosure>
-            )}
-            {!!savedPeople.length && (
-              <Disclosure
-                title="Saved People"
-                summary={`${savedPeople.filter((person) => selected.has(person.id)).length} selected`}
-                defaultExpanded={!members.length}
-              >
-                {personRows(savedPeople)}
-              </Disclosure>
-            )}
-            <ContextAction
-              title="Add a person"
-              icon="person-add-outline"
-              disabled={locked || count >= 100}
-              onPress={() => {
-                setMessage("");
-                setAddingPerson(true);
-              }}
-            />
-            <View style={styles.group}>
-              <Text style={s.cardTitle} accessibilityRole="header">
-                Who paid?
+            <View
+              style={styles.progress}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              {steps.map((label, index) => (
+                <View
+                  key={label}
+                  style={[
+                    styles.segment,
+                    index <= pageStep && styles.completed,
+                  ]}
+                />
+              ))}
+            </View>
+            <Text style={s.section} accessibilityRole="header">
+              {stepTitle}
+            </Text>
+          </View>
+          {pageStep === 0 && (
+            <>
+              <Field
+                label="Event title"
+                value={draft.title}
+                onChangeText={(title) => update({ title })}
+                maxLength={100}
+                editable={!locked}
+              />
+              <EventDateField
+                value={draft.date}
+                onChange={(date) => update({ date })}
+                onEditingChange={setEditingDate}
+                disabled={locked}
+              />
+              <Field
+                label={`Total amount (${currency})`}
+                value={draft.amount}
+                onChangeText={(amount) => update({ amount })}
+                keyboardType="decimal-pad"
+                inputMode="decimal"
+                editable={!locked}
+              />
+              <View style={styles.selection}>
+                <Text style={[s.label, styles.personText]}>
+                  Partial payments
+                </Text>
+                <Switch
+                  accessibilityLabel="Partial payments"
+                  value={draft.partialPayments}
+                  disabled={locked}
+                  onValueChange={(partialPayments) =>
+                    update({ partialPayments })
+                  }
+                  trackColor={{ false: c.switchTrack, true: c.action }}
+                  ios_backgroundColor={c.switchTrack}
+                  thumbColor={c.switchThumb}
+                />
+              </View>
+            </>
+          )}
+
+          {pageStep === 1 && (
+            <>
+              <View style={styles.selection}>
+                <Text style={[s.label, styles.personText]}>Include me</Text>
+                <Switch
+                  accessibilityLabel="Include me"
+                  value={draft.includeMe}
+                  disabled={locked || (!draft.includeMe && count >= 100)}
+                  onValueChange={(includeMe) => update({ includeMe })}
+                  trackColor={{ false: c.switchTrack, true: c.action }}
+                  ios_backgroundColor={c.switchTrack}
+                  thumbColor={c.switchThumb}
+                />
+              </View>
+              <Text style={s.body} accessibilityLiveRegion="polite">
+                {count === 1 ? "1 participant" : `${count} participants`}
+                {count === 100 ? " · Maximum reached" : ""}
               </Text>
-              {payerNeedsReview && (
+              {!!members.length && (
+                <Disclosure
+                  title="Vault members"
+                  summary={`${members.filter((person) => selected.has(person.id)).length} selected`}
+                  defaultExpanded
+                >
+                  {personRows(members)}
+                </Disclosure>
+              )}
+              {!!savedPeople.length && (
+                <Disclosure
+                  title="Saved People"
+                  summary={`${savedPeople.filter((person) => selected.has(person.id)).length} selected`}
+                  defaultExpanded={!members.length}
+                >
+                  {personRows(savedPeople)}
+                </Disclosure>
+              )}
+              <ContextAction
+                title="Add a person"
+                icon="person-add-outline"
+                disabled={locked || count >= 100}
+                onPress={() => {
+                  setMessage("");
+                  setAddingPerson(true);
+                }}
+              />
+              <View style={styles.group}>
+                <Text style={s.cardTitle} accessibilityRole="header">
+                  Who paid?
+                </Text>
+                {payerNeedsReview && (
+                  <Text accessibilityRole="alert" style={s.error}>
+                    Choose a payer. A payer other than you must be a selected
+                    participant.
+                  </Text>
+                )}
+                <Selection
+                  role="radio"
+                  label="You"
+                  detail={
+                    draft.includeMe ? undefined : "Paying outside the split"
+                  }
+                  checked={draft.payerId === "self"}
+                  disabled={locked}
+                  onPress={() => update({ payerId: "self" })}
+                />
+                {draft.selectedPersonIds.map((id) => {
+                  const person = byId.get(id);
+                  return person ? (
+                    <Selection
+                      role="radio"
+                      key={id}
+                      label={person.name}
+                      detail={personDetail(person.id)}
+                      checked={draft.payerId === id}
+                      disabled={locked}
+                      onPress={() => update({ payerId: id })}
+                    />
+                  ) : null;
+                })}
+              </View>
+            </>
+          )}
+
+          {pageStep === 2 && preview && (
+            <>
+              <View style={styles.summary}>
+                <Text style={s.cardTitle}>{draft.title.trim()}</Text>
+                <Text style={s.body}>
+                  {draft.date} · Paid by{" "}
+                  {draft.payerId ? personLabel(draft.payerId) : "—"}
+                </Text>
+                {!!preview.totalMinor && (
+                  <Text style={s.amount}>
+                    {amountLabel(preview.totalMinor)}
+                  </Text>
+                )}
+              </View>
+              <View style={styles.group}>
+                <Text style={s.cardTitle} accessibilityRole="header">
+                  Split method
+                </Text>
+                <Selection
+                  role="radio"
+                  label="Equal"
+                  checked={draft.splitMode === "equal"}
+                  disabled={locked}
+                  onPress={() => update({ splitMode: "equal" })}
+                />
+                <Selection
+                  role="radio"
+                  label="Manual"
+                  checked={draft.splitMode === "manual"}
+                  disabled={locked}
+                  onPress={() => update({ splitMode: "manual" })}
+                />
+              </View>
+              <View style={styles.group}>
+                {draft.splitMode === "equal"
+                  ? preview.allocations.map(({ participantId, shareMinor }) => (
+                      <View key={participantId} style={styles.allocation}>
+                        <View style={styles.personText}>
+                          <Text style={s.label}>
+                            {personLabel(participantId)}
+                          </Text>
+                          {!!personDetail(participantId) && (
+                            <Text style={s.small}>
+                              {personDetail(participantId)}
+                            </Text>
+                          )}
+                        </View>
+                        <Text style={s.label}>{amountLabel(shareMinor)}</Text>
+                      </View>
+                    ))
+                  : preview.participantIds.map((id) => (
+                      <Field
+                        key={id}
+                        label={`${personLabel(id)} share (${currency})${personDetail(id) ? ` · ${personDetail(id)}` : ""}`}
+                        value={
+                          Object.prototype.hasOwnProperty.call(
+                            draft.manualAmounts,
+                            id,
+                          )
+                            ? draft.manualAmounts[id]
+                            : ""
+                        }
+                        onChangeText={(value) =>
+                          update({
+                            manualAmounts: {
+                              ...draft.manualAmounts,
+                              [id]: value,
+                            },
+                          })
+                        }
+                        placeholder="0.00"
+                        keyboardType="decimal-pad"
+                        inputMode="decimal"
+                        editable={!locked}
+                      />
+                    ))}
+              </View>
+              {!!reviewError && (
                 <Text accessibilityRole="alert" style={s.error}>
-                  Choose a payer. A payer other than you must be a selected
-                  participant.
+                  {preview.errors.length ? preview.errors[0] : reviewError}
                 </Text>
               )}
-              <Selection
-                role="radio"
-                label="You"
-                detail={
-                  draft.includeMe ? undefined : "Paying outside the split"
-                }
-                checked={draft.payerId === "self"}
-                disabled={locked}
-                onPress={() => update({ payerId: "self" })}
-              />
-              {draft.selectedPersonIds.map((id) => {
-                const person = byId.get(id);
-                return person ? (
-                  <Selection
-                    role="radio"
-                    key={id}
-                    label={person.name}
-                    detail={personDetail(person.id)}
-                    checked={draft.payerId === id}
-                    disabled={locked}
-                    onPress={() => update({ payerId: id })}
-                  />
-                ) : null;
-              })}
-            </View>
-          </>
-        )}
-
-        {preview && (
-          <>
-            <View style={styles.summary}>
-              <Text style={s.cardTitle}>{draft.title.trim()}</Text>
-              <Text style={s.body}>
-                {draft.date} · Paid by{" "}
-                {draft.payerId ? personLabel(draft.payerId) : "—"}
-              </Text>
-              {!!preview.totalMinor && (
-                <Text style={s.amount}>{amountLabel(preview.totalMinor)}</Text>
-              )}
-            </View>
-            <View style={styles.group}>
-              <Text style={s.cardTitle} accessibilityRole="header">
-                Split method
-              </Text>
-              <Selection
-                role="radio"
-                label="Equal"
-                checked={draft.splitMode === "equal"}
-                disabled={locked}
-                onPress={() => update({ splitMode: "equal" })}
-              />
-              <Selection
-                role="radio"
-                label="Manual"
-                checked={draft.splitMode === "manual"}
-                disabled={locked}
-                onPress={() => update({ splitMode: "manual" })}
-              />
-            </View>
-            <View style={styles.group}>
-              {draft.splitMode === "equal"
-                ? preview.allocations.map(({ participantId, shareMinor }) => (
-                    <View key={participantId} style={styles.allocation}>
-                      <View style={styles.personText}>
-                        <Text style={s.label}>
-                          {personLabel(participantId)}
-                        </Text>
-                        {!!personDetail(participantId) && (
-                          <Text style={s.small}>
-                            {personDetail(participantId)}
-                          </Text>
-                        )}
-                      </View>
-                      <Text style={s.label}>{amountLabel(shareMinor)}</Text>
-                    </View>
-                  ))
-                : preview.participantIds.map((id) => (
-                    <Field
-                      key={id}
-                      label={`${personLabel(id)} share (${currency})${personDetail(id) ? ` · ${personDetail(id)}` : ""}`}
-                      value={
-                        Object.prototype.hasOwnProperty.call(
-                          draft.manualAmounts,
-                          id,
-                        )
-                          ? draft.manualAmounts[id]
-                          : ""
-                      }
-                      onChangeText={(value) =>
-                        update({
-                          manualAmounts: {
-                            ...draft.manualAmounts,
-                            [id]: value,
-                          },
-                        })
-                      }
-                      placeholder="0.00"
-                      keyboardType="decimal-pad"
-                      inputMode="decimal"
-                      editable={!locked}
-                    />
-                  ))}
-            </View>
-            {!!reviewError && (
-              <Text accessibilityRole="alert" style={s.error}>
-                {preview.errors.length ? preview.errors[0] : reviewError}
-              </Text>
-            )}
-          </>
-        )}
-        {!addingPerson && !!(message || (step === 2 && error)) && (
-          <Text accessibilityRole="alert" style={s.error}>
-            {(step === 2 && error) || message}
-          </Text>
-        )}
-      </Sheet>
+            </>
+          )}
+          {!addingPerson && !!(message || (pageStep === 2 && error)) && (
+            <Text accessibilityRole="alert" style={s.error}>
+              {(pageStep === 2 && error) || message}
+            </Text>
+          )}
+        </StackPage>
+      ))}
       <PersonEditor
         visible={addingPerson}
         onClose={() => {

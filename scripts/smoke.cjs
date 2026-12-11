@@ -18,7 +18,7 @@ const assert = require("node:assert/strict");
     await page.getByRole("tab", { name: "Home", exact: true }).click();
   };
   await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
-  await page.getByText("Add debt", { exact: true }).click();
+  await page.getByRole("button", { name: "Add debt", exact: true }).click();
   const description = `Browser dinner ${Date.now()}`;
   await page
     .getByLabel("Borrower email", { exact: true })
@@ -50,7 +50,7 @@ const assert = require("node:assert/strict");
   const created = lender.debts.find((d) => d.description === description);
   assert.equal(created.status, "accepted");
   assert.equal(created.amountMinor, 50000);
-  await page.getByText("Add debt", { exact: true }).click();
+  await page.getByRole("button", { name: "Add debt", exact: true }).click();
   const disputedDescription = `Browser groceries ${Date.now()}`;
   await page
     .getByLabel("Borrower email", { exact: true })
@@ -79,7 +79,7 @@ const assert = require("node:assert/strict");
   await page.getByText("Flagged for resolution", { exact: true }).waitFor();
   await page.getByRole("tab", { name: "Settings", exact: true }).click();
   await page
-    .getByRole("button", { name: "Mode selection", exact: true })
+    .getByRole("button", { name: "Switch mode", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Use offline — free", exact: true })

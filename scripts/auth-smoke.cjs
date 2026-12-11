@@ -1,3 +1,4 @@
+const { activeText } = require("./active-text.cjs");
 // All Supabase and debt API traffic is intercepted: this script sends no email.
 const { chromium, expect } = require("@playwright/test");
 const assert = require("node:assert/strict");
@@ -201,19 +202,19 @@ const session = (email) => ({
     throw new Error(`Unexpected API request ${url}`);
   });
   await page.goto(origin);
-  await page.getByText("Use account mode", { exact: true }).click();
+  await activeText(page, "Use account mode", { exact: true }).click();
   await page
     .getByLabel("Email address", { exact: true })
     .fill("Alice@example.com");
-  await page.getByText("Email me a code", { exact: true }).click();
+  await activeText(page, "Email me a code", { exact: true }).click();
   await page.getByLabel("Email code", { exact: true }).fill("000000");
-  await page.getByText("Verify & sign in", { exact: true }).click();
-  await page
-    .getByText("Token has expired or is invalid", { exact: true })
-    .waitFor();
+  await activeText(page, "Verify & sign in", { exact: true }).click();
+  await activeText(page, "Token has expired or is invalid", {
+    exact: true,
+  }).waitFor();
   await page.getByLabel("Email code", { exact: true }).fill("123456");
-  await page.getByText("Verify & sign in", { exact: true }).click();
-  await page.getByText("Alice private debt", { exact: true }).waitFor();
+  await activeText(page, "Verify & sign in", { exact: true }).click();
+  await activeText(page, "Alice private debt", { exact: true }).waitFor();
   assert.equal(otpRequests, 1);
   const tab = async (name) => {
     await page.getByRole("dialog").waitFor({ state: "hidden" });
@@ -224,13 +225,14 @@ const session = (email) => ({
     );
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
-  await page.getByText("2 pending", { exact: true }).click();
-  await expect(page.getByRole("tab", { name: "People" })).toHaveAttribute(
+  await activeText(page, "2 pending", { exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Home" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
   await expect(button("Open debt: Confirm this lunch")).toBeVisible();
   await expect(button("Open debt: Alice private debt")).toHaveCount(0);
+  await button("Back to Home").click();
   await tab("People");
   await button("Open person carol@example.com").click();
   await button("Open debt: Confirm this lunch").click();
@@ -238,16 +240,18 @@ const session = (email) => ({
   await tab("Home");
   await button("Open debt: Confirm this lunch").click();
   await button("Confirm debt").click();
-  await expect(page.getByText("Confirmed", { exact: true })).toBeVisible();
+  await expect(activeText(page, "Confirmed", { exact: true })).toBeVisible();
   await tab("People");
-  await expect(page.getByText("Debt details", { exact: true })).toHaveCount(0);
+  await expect(activeText(page, "Debt details", { exact: true })).toHaveCount(
+    0,
+  );
   await button("Open person carol@example.com").click();
   await button("Open debt: Confirm this lunch").click();
-  await expect(page.getByText("Confirmed", { exact: true })).toBeVisible();
+  await expect(activeText(page, "Confirmed", { exact: true })).toBeVisible();
   await expect(button("Confirm debt")).toHaveCount(0);
-  await button("‹ Back").click();
+  await button("Back").click();
   await tab("People");
-  await expect(button("‹ All people")).toHaveCount(0);
+  await expect(button("Back to People")).toHaveCount(0);
   await button("Open person sam@example.com").click();
   await button("Open debt: Question this taxi").click();
   await button("Report a problem").click();
@@ -255,15 +259,15 @@ const session = (email) => ({
     .getByLabel("Dispute reason", { exact: true })
     .fill("We already split this.");
   await button("Flag for resolution").click();
-  await page.getByText("Needs resolution", { exact: true }).waitFor();
+  await activeText(page, "Needs resolution", { exact: true }).waitFor();
   await button("Shared history").click();
-  await page.getByText("We already split this.", { exact: true }).waitFor();
+  await activeText(page, "We already split this.", { exact: true }).waitFor();
   await tab("Home");
-  await button("‹ Back").click();
+  await button("Back").click();
   await button("All requests").click();
-  await page.getByText("All requests", { exact: true }).waitFor();
+  await activeText(page, "All requests", { exact: true }).waitFor();
   assert.equal(
-    await page.getByText("Debt details", { exact: true }).count(),
+    await activeText(page, "Debt details", { exact: true }).count(),
     0,
     "explicit all-requests shortcut clears stale person detail",
   );
@@ -273,29 +277,29 @@ const session = (email) => ({
   await expect(button("Open person carol@example.com")).toBeVisible();
   await expect(button("Open person sam@example.com")).toBeVisible();
   await tab("Vaults");
-  await page.getByText("Your vaults", { exact: true }).waitFor();
+  await activeText(page, "Your vaults", { exact: true }).waitFor();
   await tab("Vaults");
   await expect(button("Create vault")).toBeVisible();
   await tab("Settings");
-  await button("Mode selection").click();
+  await button("Switch mode").click();
   await button("Use offline — free").click();
   await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
   assert.equal(
-    await page.getByText("Alice private debt", { exact: true }).count(),
+    await activeText(page, "Alice private debt", { exact: true }).count(),
     0,
     "account records are not copied into offline mode",
   );
   await tab("Settings");
   await button("Switch mode").click();
   await button("Use account mode").click();
-  await page.getByText("Alice private debt", { exact: true }).waitFor();
+  await activeText(page, "Alice private debt", { exact: true }).waitFor();
   assert.equal(
     otpRequests,
     1,
     "returning from offline restores account without resending email",
   );
   await tab("Settings");
-  await page.getByText("alice@example.com", { exact: true }).waitFor();
+  await activeText(page, "alice@example.com", { exact: true }).waitFor();
   await page.screenshot({
     path: "/tmp/betweenus-tabs-account-settings.png",
     fullPage: false,
@@ -315,7 +319,7 @@ const session = (email) => ({
   }
 
   await page.reload();
-  await page.getByText("Alice private debt", { exact: true }).waitFor();
+  await activeText(page, "Alice private debt", { exact: true }).waitFor();
   assert.equal(
     otpRequests,
     1,
@@ -328,7 +332,7 @@ const session = (email) => ({
     localStorage.setItem(key, JSON.stringify(stored));
   });
   await page.reload();
-  await page.getByText("Alice private debt", { exact: true }).waitFor();
+  await activeText(page, "Alice private debt", { exact: true }).waitFor();
   assert.ok(refreshRequests >= 1, "expired session refreshes");
   holdDebts = true;
   await page.reload();
@@ -340,7 +344,7 @@ const session = (email) => ({
   // /me remains gated by the held aggregate request, but sign-out stays available.
   failLogout = true;
   await page.getByRole("tab", { name: "Settings", exact: true }).click();
-  await page.getByText("Sign out", { exact: true }).click();
+  await activeText(page, "Sign out", { exact: true }).click();
   await page.getByLabel("Email address", { exact: true }).waitFor();
   await page.waitForFunction(
     () => !localStorage.getItem("betweenus-auth-session"),
@@ -353,7 +357,7 @@ const session = (email) => ({
   }, session("alice@example.com"));
   await page.waitForTimeout(200);
   assert.equal(
-    await page.getByText("Sign out", { exact: true }).count(),
+    await activeText(page, "Sign out", { exact: true }).count(),
     0,
     "failed signout blocks stale refresh event",
   );
@@ -361,11 +365,11 @@ const session = (email) => ({
   await page
     .getByLabel("Email address", { exact: true })
     .fill("bob@example.com");
-  await page.getByText("Email me a code", { exact: true }).click();
+  await activeText(page, "Email me a code", { exact: true }).click();
   await page.getByLabel("Email code", { exact: true }).fill("123456");
-  await page.getByText("Verify & sign in", { exact: true }).click();
+  await activeText(page, "Verify & sign in", { exact: true }).click();
   await page.getByRole("tab", { name: "Settings", exact: true }).click();
-  await page.getByText("bob@example.com", { exact: true }).waitFor();
+  await activeText(page, "bob@example.com", { exact: true }).waitFor();
   await expect(button("Main currency, JPY Yen")).toBeVisible();
   await heldCurrency.fulfill({
     status: 200,
@@ -403,15 +407,15 @@ const session = (email) => ({
   await page.waitForTimeout(250);
   await page.getByRole("tab", { name: "Home", exact: true }).click();
   assert.equal(
-    await page.getByText("STALE ALICE RESPONSE", { exact: true }).count(),
+    await activeText(page, "STALE ALICE RESPONSE", { exact: true }).count(),
     0,
   );
   assert.equal(
-    await page.getByText("Alice private debt", { exact: true }).count(),
+    await activeText(page, "Alice private debt", { exact: true }).count(),
     0,
   );
   await page.getByRole("tab", { name: "Settings", exact: true }).click();
-  await page.getByText("Sign out", { exact: true }).click();
+  await activeText(page, "Sign out", { exact: true }).click();
   await page.getByLabel("Email address", { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   await page.screenshot({

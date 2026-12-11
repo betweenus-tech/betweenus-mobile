@@ -81,19 +81,19 @@ async function checkEventContact(page, button) {
   });
   if (!(await second.isVisible())) await button(/^Saved People/).click();
   await expect(second).toBeChecked();
-  await page.getByLabel("Close details", { exact: true }).click();
+  await button("Cancel").click();
 }
 
 async function checkDraftBack(page, button, vaultTitle) {
   await expectPage(page, "Manage members");
   const vaultTab = page.getByRole("tab", { name: "Vaults", exact: true });
-  await expect(vaultTab).toBeDisabled();
+  await expect(vaultTab).toHaveCount(0);
   const firstMember = page.getByRole("checkbox").first();
   await expect(firstMember).toBeChecked();
   await firstMember.click();
   await button("Add a person").click();
   await expectPage(page, "Add a person");
-  await expect(vaultTab).toBeDisabled();
+  await expect(vaultTab).toHaveCount(0);
   await page.getByLabel("Person name", { exact: true }).fill("Abandoned draft");
   await button("Back to manage members").click();
   await expectPage(page, "Manage members");
@@ -239,7 +239,10 @@ async function checkDraftBack(page, button, vaultTitle) {
   const draftName = page.getByLabel("Person name", { exact: true });
   await draftName.fill("New offline member");
   await b("Save person").click();
-  await page.getByText(/Not saved:.*Device full/).waitFor();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: /Not saved:.*Device full/ })
+    .waitFor();
   await expectPage(page, "Add a person");
   await expect(draftName).toHaveValue("New offline member");
   await page.evaluate(() => (window.failStorage = false));
@@ -251,7 +254,10 @@ async function checkDraftBack(page, button, vaultTitle) {
   ).toBeChecked();
   await page.evaluate(() => (window.failStorage = true));
   await b("Save members").click();
-  await page.getByText(/Not saved:.*Device full/).waitFor();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: /Not saved:.*Device full/ })
+    .waitFor();
   assert.equal(
     await page.evaluate(
       () =>
@@ -500,6 +506,10 @@ async function checkDraftBack(page, button, vaultTitle) {
   await ab("Save vault").click();
   await account.getByRole("dialog").waitFor({ state: "hidden" });
   await releaseRead();
+  await ab("Back to Home").click();
+  await expect(ab("Create vault")).toBeVisible();
+  await account.getByRole("tab", { name: "Vaults", exact: true }).click();
+  await ab("Open Account football").click();
   await delayRead("Back to vaults", "/v1/vaults");
   await expect(ab("Open Account football")).toBeVisible();
   await releaseRead();
@@ -617,7 +627,7 @@ async function checkDraftBack(page, button, vaultTitle) {
   await expect(ab("Open Account football")).toHaveCount(0);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS roster offline/account: duplicate-name IDs, creation sheets, non-modal member/person pages, draft Back and person save/retry, create/remove/reload, legacy snapshots, nested contact replacements, failed local write retry, same-owner refresh draft, partial API failure/idempotent retry, delayed reads after create/save, root/Back navigation and owner switch, 320/430 widths. No real APIs/contacts.",
+    "PASS roster offline/account: duplicate-name IDs, creation pages, non-modal member/person pages, draft Back and person save/retry, create/remove/reload, legacy snapshots, nested contact replacements, failed local write retry, same-owner refresh draft, partial API failure/idempotent retry, delayed reads after create/save, root/Back navigation and owner switch, 320/430 widths. No real APIs/contacts.",
   );
   await browser.close();
 })().catch((e) => {

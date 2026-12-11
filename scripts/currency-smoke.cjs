@@ -1,3 +1,4 @@
+const { activeText } = require("./active-text.cjs");
 // Exercise the auth-test export while blocking real network traffic.
 const assert = require("node:assert/strict");
 const { mkdir } = require("node:fs/promises");
@@ -85,6 +86,7 @@ function controls(page) {
         ),
       );
       await page.screenshot({
+        animations: "disabled",
         path: join(output, `${name}-${scheme}-${width}.png`),
       });
     },
@@ -127,14 +129,60 @@ async function offline(browser) {
   await page.goto(origin);
   await button("Use offline — free").click();
   await expect(
-    page.getByText("Incomplete total · Rate needed for AED"),
+    activeText(page, "Incomplete total · Rate needed for AED"),
   ).toBeVisible();
   await expect(page.getByLabel("Offline receivable")).toHaveText("—");
-  await expect(page.getByText("AED 367.25", { exact: true })).toBeVisible();
+  await expect(activeText(page, "AED 367.25", { exact: true })).toBeVisible();
   await tab("Settings");
   await expect(button("Main currency, USD US Dollar")).toBeVisible();
-  await button("Reference rate suggestions").click();
-  await button("Use USD/AED reference rate").click();
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Vault", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "General", exact: true }),
+  ).toBeVisible();
+  await expect(
+    activeText(page, "Storage & privacy", { exact: true }),
+  ).toBeVisible();
+  await button("Main currency, USD US Dollar").click();
+  const search = field("Search currencies");
+  const mainCurrencyPage = page.getByTestId("form-page");
+  await expect(
+    mainCurrencyPage.getByRole("heading", { name: "Main currency" }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await screenshot("currency-list", 320, "dark");
+  const top = (await search.boundingBox()).y;
+  const height = page.viewportSize().height;
+  assert.ok(top < height / 4, "search is at the top of the currency page");
+  const list = page.getByRole("radio").first();
+  const firstRowTop = (await list.boundingBox()).y;
+  await list.hover();
+  await page.mouse.wheel(0, 100);
+  await expect
+    .poll(() => list.evaluate((row) => row.getBoundingClientRect().top))
+    .toBeLessThan(firstRowTop);
+  await expect
+    .poll(() => search.evaluate((input) => input.getBoundingClientRect().top))
+    .toBe(top);
+  await search.fill("unknown-currency");
+  await expect(
+    activeText(page, "No currencies match your search."),
+  ).toBeVisible();
+  await search.fill("dirham");
+  await expect(page.getByRole("radio", { name: /^AED ·/ })).toBeVisible();
+  await button("Back").click();
+  await expect(button("Main currency, USD US Dollar")).toBeVisible();
+  await button("Add exchange rate").click();
+  await expect(field("1 USD = how many AED?")).toHaveValue("3.6725");
+  await select("Quote currency", "QAR");
+  await expect(field("1 USD = how many QAR?")).toHaveValue("3.64");
+  await select("Quote currency", "EUR");
+  await expect(field("1 USD = how many EUR?")).toHaveValue("");
+  await select("Quote currency", "AED");
   await expect(field("1 USD = how many AED?")).toHaveValue("3.6725");
   await field("1 USD = how many AED?").fill("0");
   await button("Save rate").click();
@@ -143,7 +191,6 @@ async function offline(browser) {
   ).toBeVisible();
   await field("1 USD = how many AED?").fill("3.6725");
   await button("Save rate").click();
-  await button("Exchange rates").click();
   await expect(
     button("Edit USD/AED rate").getByText(/As of 2026-11-28/),
   ).toBeVisible();
@@ -157,11 +204,48 @@ async function offline(browser) {
     "suggested",
   );
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await button("Add exchange rate").click();
+  const form = page.getByTestId("form-page");
+  await expect(
+    form.getByRole("heading", { name: "Add exchange rate" }),
+  ).toBeVisible();
+  await expect
+    .poll(async () => (await button("Back").boundingBox())?.y)
+    .toBeLessThan(height / 5);
+  await expect(field("1 USD = how many AED?")).toHaveCount(0);
+  async function expectExcludedQuote(code) {
+    await page.getByRole("button", { name: /^Quote currency,/ }).click();
+    await search.fill(code);
+    await expect(
+      page.getByRole("radio", { name: new RegExp(`^${code} ·`) }),
+    ).toHaveCount(0);
+    await expect(
+      activeText(page, "No currencies match your search."),
+    ).toBeVisible();
+    await button("Close currency list").click();
+  }
+  await expectExcludedQuote("AED");
+  await expectExcludedQuote("USD");
+  await select("Base currency", "AED");
+  await expectExcludedQuote("USD");
+  await button("Back").click();
+  await button("Edit USD/AED rate").click();
+  await expect(field("1 USD = how many AED?")).toHaveValue("3.6725");
+  await expect(
+    form.getByRole("button", { name: /^(Base|Quote) currency,/ }),
+  ).toHaveCount(0);
+  await expect(button("Delete rate")).toBeVisible();
+  await screenshot("edit-rate", 320, "dark");
+  await field("1 USD = how many AED?").fill("4");
+  await button("Back").click();
+  await button("Edit USD/AED rate").click();
+  await expect(field("1 USD = how many AED?")).toHaveValue("3.6725");
+  await button("Back").click();
   await screenshot("offline-settings", 320, "dark");
   await tab("Home");
   await expect(page.getByLabel("Offline receivable")).toHaveText("USD 100.00");
 
-  await button("+ Add debt").click();
+  await button("Add debt").click();
   await field("Person's name").fill("Jordan");
   await field("Amount · USD").fill("100");
   await button("Save personal record").click();
@@ -169,25 +253,25 @@ async function offline(browser) {
   await select("Main currency", "AED");
   await tab("Home");
   await expect(page.getByLabel("Offline receivable")).toHaveText("AED 734.50");
-  await expect(page.getByText("≈ AED 367.25")).toBeVisible();
+  await expect(activeText(page, "≈ AED 367.25")).toBeVisible();
   await screenshot("offline-home", 390, "light");
 
   await tab("Settings");
   await select("Main currency", "RUB");
-  await button("Exchange rates").click();
   await button("Add exchange rate").click();
   await field("1 USD = how many RUB?").fill("100");
   await button("Save rate").click();
   await button("Add exchange rate").click();
   await select("Base currency", "AED");
+  await select("Quote currency", "RUB");
   await field("1 AED = how many RUB?").fill("25");
   await button("Save rate").click();
   await tab("Home");
   await expect(page.getByLabel("Offline receivable")).toHaveText(
     "RUB 19,181.25",
   );
-  await expect(page.getByText("≈ RUB 9,181.25")).toBeVisible();
-  await expect(page.getByText("≈ RUB 10,000.00")).toBeVisible();
+  await expect(activeText(page, "≈ RUB 9,181.25")).toBeVisible();
+  await expect(activeText(page, "≈ RUB 10,000.00")).toBeVisible();
 
   await button("Create vault").click();
   await field("Vault name").fill("Dinner");
@@ -195,14 +279,14 @@ async function offline(browser) {
   await page.getByRole("checkbox", { name: /^Pat/ }).click();
   await button("Save vault").click();
   await expect(
-    page.getByText("Temporary · JPY", { exact: true }),
+    activeText(page, "Temporary · JPY", { exact: true }),
   ).toBeVisible();
   await button("Vault settings").click();
   await button("Change vault currency").click();
   await select("Vault currency", "BHD");
   await button("Save currency").click();
   await expect(
-    page.getByText("Temporary · BHD", { exact: true }),
+    activeText(page, "Temporary · BHD", { exact: true }),
   ).toBeVisible();
   await button("Add event expense").click();
   await field("Event title").fill("Dessert");
@@ -210,8 +294,8 @@ async function offline(browser) {
   await button("Next").click();
   await button("Next").click();
   await button("Save event").click();
-  await expect(page.getByText("Owed to you · BHD 0.500")).toBeVisible();
-  await button("‹ Back to vault").click();
+  await expect(activeText(page, "Owed to you · BHD 0.500")).toBeVisible();
+  await button("Back to vault").click();
   await button("Vault settings").click();
   await expect(button("Change vault currency")).toHaveCount(0);
   await page.reload();
@@ -219,7 +303,7 @@ async function offline(browser) {
     "RUB 19,181.25",
   );
   await expect(
-    page.getByText("Incomplete total · Rate needed for BHD"),
+    activeText(page, "Incomplete total · Rate needed for BHD"),
   ).toBeVisible();
   const ledger = await page.evaluate(
     (key) => JSON.parse(localStorage.getItem(key)),
@@ -232,6 +316,15 @@ async function offline(browser) {
   );
   assert.equal(ledger.vaults[0].currency, "BHD");
   assert.equal(ledger.vaults[0].events[0].currency, "BHD");
+  await tab("Settings");
+  await button("Edit USD/RUB rate").click();
+  await field("1 USD = how many RUB?").fill("99");
+  await button("Save rate").click();
+  await expect(button("Edit USD/RUB rate")).toContainText("1 USD = 99 RUB");
+  await button("Edit USD/RUB rate").click();
+  await button("Delete rate").click();
+  await expect(button("Edit USD/RUB rate")).toHaveCount(0);
+  await expect(button("Edit AED/RUB rate")).toBeVisible();
   assert.deepEqual(denied, []);
   assert.deepEqual(errors, []);
   await page.close();
@@ -370,7 +463,8 @@ async function account(browser) {
   const { button, field, tab, select, screenshot } = controls(page);
   await page.goto(origin);
   await expect(
-    page.getByText(
+    activeText(
+      page,
       "Account currency settings unavailable. Showing USD until you reconnect and reload.",
     ),
   ).toBeVisible();
@@ -381,7 +475,7 @@ async function account(browser) {
   await button("Reload currency settings").click();
   await expect(button("Main currency, USD US Dollar")).toBeEnabled();
   await tab("Home");
-  await expect(page.getByText("≈ USD 100.00")).toBeVisible();
+  await expect(activeText(page, "≈ USD 100.00")).toBeVisible();
   await expect(page.getByLabel("Private vault receivable")).toHaveText(
     "Owed to you · USD 100.00",
   );
@@ -389,7 +483,7 @@ async function account(browser) {
   await tab("Settings");
   failSave = true;
   await select("Main currency", "AED");
-  await expect(page.getByText("Temporary settings failure")).toBeVisible();
+  await expect(activeText(page, "Temporary settings failure")).toBeVisible();
   await expect(button("Main currency, USD US Dollar")).toBeVisible();
   failSave = false;
   await select("Main currency", "AED");
@@ -404,10 +498,10 @@ async function account(browser) {
   await field("Amount in JPY").fill("120");
   await field("Description").fill("Original yen");
   await button("Send for confirmation").click();
-  await expect(page.getByText("JPY 120")).toBeVisible();
-  await expect(page.getByText("Rate needed for JPY → AED")).toBeVisible();
+  await expect(activeText(page, "JPY 120")).toBeVisible();
+  await expect(activeText(page, "Rate needed for JPY → AED")).toBeVisible();
   await expect(
-    page.getByText("Incomplete total · Rate needed for JPY"),
+    activeText(page, "Incomplete total · Rate needed for JPY"),
   ).toHaveCount(0);
 
   await tab("Vaults");
@@ -417,7 +511,8 @@ async function account(browser) {
   await select("Vault currency", "BHD");
   await button("Save currency").click();
   await expect(
-    page.getByText(
+    activeText(
+      page,
       /(?:Temporary · BHD|Vault currency · BHD|Active · BHD|BHD · Active)/,
     ),
   ).toBeVisible();
@@ -426,7 +521,8 @@ async function account(browser) {
   readFailure = 503;
   await page.reload();
   await expect(
-    page.getByText(
+    activeText(
+      page,
       "Account settings unavailable. Showing the last saved currency and rates on this device.",
     ),
   ).toBeVisible();
@@ -452,7 +548,7 @@ async function account(browser) {
     await offline(browser);
     await account(browser);
     console.log(
-      `PASS local currency persistence, precise converted totals, locked vault currency, account cache, failed saves, and four phone screenshots in ${output}`,
+      `PASS local currency persistence, precise converted totals, locked vault currency, account cache, failed saves, and phone screenshots in ${output}`,
     );
   } finally {
     await browser.close();

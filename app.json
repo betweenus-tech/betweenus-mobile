@@ -33,9 +33,9 @@
           "image": "./assets/brand/badge.png",
           "imageWidth": 144,
           "resizeMode": "contain",
-          "backgroundColor": "#F7F8F3",
+          "backgroundColor": "#F2F3F5",
           "dark": {
-            "backgroundColor": "#101B17",
+            "backgroundColor": "#090B0B",
             "image": "./assets/brand/badge.png"
           }
         }

@@ -6,7 +6,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Appearance, Platform, useColorScheme } from "react-native";
+import {
+  AccessibilityInfo,
+  Appearance,
+  Platform,
+  useColorScheme,
+} from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { palettes, type ThemeColors } from "./colors";
 import {
@@ -19,6 +24,7 @@ import {
 
 interface AppearanceState {
   scheme: AppColorScheme;
+  reduceTransparency: boolean;
   colors: ThemeColors;
   preference: AppearancePreference;
   busy: boolean;
@@ -29,6 +35,7 @@ interface AppearanceState {
 const AppearanceContext = createContext<AppearanceState | null>(null);
 
 export function AppearanceProvider({ children }: { children: ReactNode }) {
+  const [reduceTransparency, setReduceTransparency] = useState(true);
   const systemScheme = useColorScheme();
   const [mounted, setMounted] = useState(false);
   const [preference, setPreference] = useState<AppearancePreference>("system");
@@ -71,6 +78,27 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     }
   }, [colors.paper, mounted, scheme]);
 
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    let useInitialValue = true;
+    const subscription = AccessibilityInfo.addEventListener(
+      "reduceTransparencyChanged",
+      (value) => {
+        useInitialValue = false;
+        setReduceTransparency(value);
+      },
+    );
+    void AccessibilityInfo.isReduceTransparencyEnabled()
+      .then((value) => {
+        if (useInitialValue) setReduceTransparency(value);
+      })
+      .catch(() => {});
+    return () => {
+      useInitialValue = false;
+      subscription.remove();
+    };
+  }, []);
+
   async function changePreference(next: AppearancePreference) {
     if (restoring || writing.current || next === preference) return;
     writing.current = true;
@@ -91,6 +119,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       value={{
         scheme,
         colors,
+        reduceTransparency,
         preference,
         busy: restoring || saving,
         error,

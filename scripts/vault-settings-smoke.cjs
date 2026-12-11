@@ -232,6 +232,12 @@ async function run() {
     const dialog = page.getByRole("dialog");
 
     await page.goto(origin);
+    await button("Create vault").click();
+    await expect(field("Vault title")).toBeVisible();
+    await button("Back").click();
+    await expect(
+      page.getByRole("tab", { name: "Home", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
     await tab("Vaults");
     await button("Open Weekend away").click();
     await expect(text("Outstanding balances")).toBeVisible();
@@ -249,8 +255,11 @@ async function run() {
     await expect(dialog).toHaveCount(0);
 
     await button("Back to vault").click();
+    await expect(button("Manage members")).toBeVisible();
+    await expect(text("Vault created")).toBeVisible();
     await button("Add event expense").click();
-    await expect(dialog).toHaveCount(1);
+    await expect(page.getByTestId("form-page")).toBeVisible();
+    await expect(dialog).toHaveCount(0);
     await field("Event title").fill("Train tickets");
     await field("Event date").fill("2026-01-05");
     await field("Total amount (USD)").fill("100");
@@ -301,34 +310,33 @@ async function run() {
     await light.click();
     await expect(light).toHaveAttribute("aria-pressed", "true");
     await expect(system).toHaveAttribute("aria-pressed", "false");
-    await button(/^Exchange rates/).click();
     await button("Add exchange rate").click();
-    await field("1 USD = how many AED?").fill("1.15");
+    await expect(field("1 USD = how many AED?")).toHaveValue("3.6725");
     await button(/^Base currency, USD/).click();
     await field("Search currencies").fill("EUR");
     await page.getByRole("radio", { name: /^EUR/ }).click();
     await button(/^Quote currency, AED/).click();
     await field("Search currencies").fill("GBP");
     await page.getByRole("radio", { name: /^GBP/ }).click();
+    await expect(page.getByTestId("form-page")).toBeVisible();
     await expect(dialog).toHaveCount(0);
-    await expect(field("1 EUR = how many GBP?")).toHaveValue("1.15");
+    await expect(field("1 EUR = how many GBP?")).toHaveValue("");
+    await field("1 EUR = how many GBP?").fill("1.15");
     await button("Save rate").click();
     await expect(
       page
         .getByRole("alert")
         .filter({ hasText: "Fixture rate could not be saved." }),
     ).toBeVisible();
-    await button(/^Exchange rates/).click();
     await expect(text("Fixture rate could not be saved.")).toBeVisible();
-    await button(/^Exchange rates/).click();
     await expect(field("1 EUR = how many GBP?")).toHaveValue("1.15");
     await button("Save rate").click();
     await expect(button("Edit EUR/GBP rate")).toBeVisible();
     assert.equal(settings.rates[0].source, "manual");
-    await button(/^Reference rate suggestions/).click();
-    await button("Use USD/AED reference rate").click();
+    await button("Add exchange rate").click();
+    await expect(field("1 USD = how many AED?")).toHaveValue("3.6725");
     await button("Save rate").click();
-    await expect(button("Saved USD/AED reference rate")).toBeDisabled();
+    await expect(button("Edit USD/AED rate")).toBeVisible();
     assert.equal(
       settings.rates.find((rate) => rate.quoteCurrency === "AED").source,
       "suggested",
@@ -341,7 +349,7 @@ async function run() {
       ),
     );
     console.log(
-      "PASS 320px mocked account web: vault disclosures, guided manual draft, full/partial/undo, archive/reactivate, appearance and inline FX failure/retry/peg.",
+      "PASS 320px mocked account web: vault disclosures, guided manual draft, full/partial/undo, archive/reactivate, appearance and FX form failure/retry/peg.",
     );
   } finally {
     await browser.close();

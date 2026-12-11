@@ -168,7 +168,8 @@ test("v1/v2 read-only migration preserves legacy event bytes, balances and archi
     events: [{ ...legacy, currency: "AED" }],
   });
   assert.deepEqual(totals(migrated), balance);
-  assert.equal(balance.payableMinor, 51);
+  assert.equal(balance.payableMinor, 0);
+  assert.equal(eventBalances(migrated.vaults[0].events[0]).payableMinor, 51);
   assert.equal(migrated.vaults[0].memberIds, undefined);
   const v1 = migrateLedger({ ...old, version: 1, people: undefined });
   assert.equal(v1.version, 4);
