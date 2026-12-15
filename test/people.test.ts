@@ -1,3 +1,5 @@
+import { byPersonName } from "../src/people/order";
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -57,7 +59,7 @@ const old: Ledger = {
 test("v1 upgrade preserves old arrays, dates, archive and names without invented people or links", () => {
   const before = JSON.stringify(old),
     next = migrateLedger(old);
-  assert.equal(next.version, 4);
+  assert.equal(next.version, 5);
   assert.deepEqual(next.people, []);
   assert.deepEqual(next.records, [{ ...old.records[0], currency: "AED" }]);
   assert.deepEqual(next.vaults, [{ ...old.vaults[0], currency: "AED" }]);
@@ -93,7 +95,7 @@ test("migration is read-only until successful write; failed person save leaves v
     people: [person("one")],
   }));
   assert.equal(saved.people?.length, 1);
-  assert.equal(JSON.parse(disk).version, 4);
+  assert.equal(JSON.parse(disk).version, 5);
   assert.deepEqual(JSON.parse(disk).records, [
     { ...old.records[0], currency: "AED" },
   ]);
@@ -238,7 +240,10 @@ function archivedVault(events: Event[]): Vault {
   };
 }
 
-function equalExpense(payerId: string) {
+function equalExpense(
+  payerId: string,
+  participantIds = ["self", "one", "two"],
+) {
   return createLocalEvent(
     {
       currency: "EUR",
@@ -246,13 +251,39 @@ function equalExpense(payerId: string) {
       date: "2026-11-21",
       totalMinor: 3000,
       payerId,
-      participantIds: ["self", "one", "two"],
+      participantIds,
       splitMode: "equal",
       partialPayments: true,
     },
     [person("one"), person("two")],
   );
 }
+
+test("an owner outside the split is owed each outstanding share independently", () => {
+  const people = [person("one"), person("two"), person("unused")];
+  const ledger = (event: Event) => ({
+    ...emptyLedger(),
+    people,
+    vaults: [{ ...archivedVault([event]), archived: false }],
+  });
+  const unpaid = equalExpense("self", ["two", "one"]);
+  const partial = eventPayment(unpaid, "one", 1499);
+  for (const expense of [unpaid, partial]) {
+    assert.equal(hasUnpaidPersonObligation(ledger(expense), "one"), true);
+    assert.throws(
+      () => deleteLocalPerson(ledger(expense), "one"),
+      /Settle all amounts/,
+    );
+    assert.equal(hasUnpaidPersonObligation(ledger(expense), "unused"), false);
+  }
+  const settled = ledger(eventPayment(partial, "one", 1));
+  assert.equal(hasUnpaidPersonObligation(settled, "one"), false);
+  assert.equal(hasUnpaidPersonObligation(settled, "two"), true);
+  assert.deepEqual(deleteLocalPerson(settled, "one").people, people.slice(1));
+  const others = ledger(equalExpense("two", ["one", "two"]));
+  assert.equal(hasUnpaidPersonObligation(others, "one"), false);
+  assert.equal(hasUnpaidPersonObligation(others, "two"), false);
+});
 
 test("deletion checks personal obligations separately by explicit identity and keeps legacy names separate", () => {
   const base: Ledger = {
@@ -293,7 +324,7 @@ test("partially paid archived obligations block in either payer role; third-part
           { ...base, vaults: [archivedVault([expense])] },
           "one",
         ),
-      /archived vaults/,
+      /archived spaces/,
     );
 
   const events = [
@@ -407,4 +438,18 @@ test("editing an imported person preserves identity, historical names and the de
     /Enter a name/,
   );
   assert.throws(() => editLocalPerson(ledger, "missing", details), /no longer/);
+});
+
+test("display order handles accents, case and numbers without reordering the source", () => {
+  const people = ["Zoë", "Émile", "player 10", "ana", "Player 2", "ANA"].map(
+    (name, id) => ({ id, name }),
+  );
+  assert.deepEqual(
+    byPersonName(people).map((p) => p.id),
+    [3, 5, 1, 4, 2, 0],
+  );
+  assert.deepEqual(
+    people.map((p) => p.id),
+    [0, 1, 2, 3, 4, 5],
+  );
 });

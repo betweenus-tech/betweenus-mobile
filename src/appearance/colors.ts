@@ -1,57 +1,63 @@
 import type { AppColorScheme } from "./preference";
 
-const light = {
-  paper: "#f2f3f5",
-  surface: "#ffffff",
-  nav: "#ffffff",
-  ink: "#192523",
-  muted: "#515b5a",
-  placeholder: "#5d6766",
-  selection: "#c6e4d9",
-  accent: "#116349",
-  action: "#116349",
-  onAction: "#ffffff",
-  pale: "#e9edec",
-  selected: "#d8eae3",
-  line: "#d6dcda",
-  inputBorder: "#798480",
-  highlight: "#e9dfc7",
-  balance: "#192523",
-  onBalance: "#ffffff",
-  onBalanceMuted: "#c4d7ca",
-  balanceLine: "#688175",
-  errorSurface: "#fff0ed",
-  errorText: "#a33131",
-  switchTrack: "#6a7f73",
-  switchThumb: "#ffffff",
+// Shared swatches for both themes. Keep docs/brand/foundations.md in sync.
+const swatch = {
+  white: "#ffffff",
+  fog: "#f2f3f5",
+  silver: "#bac2bf",
+  steel: "#77827e",
+  slate: "#515b5a",
+  charcoal: "#202323",
+  night: "#090b0b",
+  sage: "#d8eae3",
+  deepSage: "#33473f",
+  green: "#174e3d",
+  mint: "#91dfbf",
+  rust: "#974522",
+  peach: "#ffbb97",
+  burgundy: "#88283b",
+  blush: "#ffd6db",
 };
 
-export type ThemeColors = typeof light;
+function theme(scheme: AppColorScheme) {
+  const dark = scheme === "dark";
+  const surface = dark ? swatch.charcoal : swatch.white;
+  const muted = dark ? swatch.silver : swatch.slate;
+  const subtle = dark ? swatch.deepSage : swatch.sage;
+  const action = dark ? swatch.mint : swatch.green;
+
+  return {
+    paper: dark ? swatch.night : swatch.fog,
+    surface,
+    nav: surface,
+    ink: dark ? swatch.white : swatch.charcoal,
+    muted,
+    placeholder: muted,
+    selection: subtle,
+    accent: action,
+    action,
+    onAction: surface,
+    pale: subtle,
+    selected: subtle,
+    line: subtle,
+    inputBorder: swatch.steel,
+    highlight: subtle,
+    balance: swatch.green,
+    payable: dark ? swatch.peach : swatch.rust,
+    onBalanceReceivable: swatch.mint,
+    onBalancePayable: swatch.peach,
+    onBalance: swatch.white,
+    onBalanceMuted: swatch.sage,
+    balanceLine: swatch.steel,
+    errorSurface: dark ? swatch.burgundy : swatch.blush,
+    errorText: dark ? swatch.blush : swatch.burgundy,
+    switchTrack: swatch.steel,
+    switchThumb: surface,
+  };
+}
+
+export type ThemeColors = ReturnType<typeof theme>;
 export const palettes: Record<AppColorScheme, ThemeColors> = {
-  light,
-  dark: {
-    paper: "#090b0b",
-    surface: "#202323",
-    nav: "#272b2a",
-    ink: "#f4f6f5",
-    muted: "#bac2bf",
-    placeholder: "#a4adaa",
-    selection: "#345748",
-    accent: "#8de4bf",
-    action: "#91dfbf",
-    onAction: "#082a20",
-    pale: "#2c3230",
-    selected: "#33473f",
-    line: "#393f3d",
-    inputBorder: "#77827e",
-    highlight: "#353426",
-    balance: "#1a3530",
-    onBalance: "#edf8f1",
-    onBalanceMuted: "#bed6c8",
-    balanceLine: "#698f7e",
-    errorSurface: "#422826",
-    errorText: "#ffbbb2",
-    switchTrack: "#688479",
-    switchThumb: "#f4f6f5",
-  },
+  light: theme("light"),
+  dark: theme("dark"),
 };

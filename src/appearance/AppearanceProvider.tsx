@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -12,12 +13,11 @@ import {
   Platform,
   useColorScheme,
 } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { request } from "../api";
 import { palettes, type ThemeColors } from "./colors";
 import {
-  readAppearance,
+  appearancePreferences,
   resolveAppearance,
-  writeAppearance,
   type AppColorScheme,
   type AppearancePreference,
 } from "./preference";
@@ -29,6 +29,7 @@ interface AppearanceState {
   preference: AppearancePreference;
   busy: boolean;
   error: string;
+  bindAccount: (token: () => string) => () => void;
   changePreference: (next: AppearancePreference) => Promise<void>;
 }
 
@@ -50,17 +51,33 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   );
   const colors = palettes[scheme];
 
-  useEffect(() => {
-    let active = true;
-    setMounted(true);
-    void readAppearance(AsyncStorage).then((saved) => {
-      if (active) {
-        setPreference(saved);
-        setRestoring(false);
-      }
-    });
+  const account = useRef<(() => string) | null>(null);
+  useEffect(() => setMounted(true), []);
+  const bindAccount = useCallback((getToken: () => string) => {
+    account.current = getToken;
+    setRestoring(true);
+    setError("");
+    void request<{ appearance: AppearancePreference }>(
+      "/preferences",
+      getToken(),
+    )
+      .then(({ appearance }) => {
+        if (!appearancePreferences.includes(appearance)) throw new Error();
+        if (account.current === getToken) setPreference(appearance);
+      })
+      .catch(() => {
+        if (account.current === getToken)
+          setError("Could not load appearance. Using system colors.");
+      })
+      .finally(() => {
+        if (account.current === getToken) setRestoring(false);
+      });
     return () => {
-      active = false;
+      account.current = null;
+      writing.current = false;
+      setPreference("system");
+      setSaving(false);
+      setError("");
     };
   }, []);
 
@@ -100,17 +117,31 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   async function changePreference(next: AppearancePreference) {
-    if (restoring || writing.current || next === preference) return;
+    const owner = account.current;
+    if (
+      !owner ||
+      restoring ||
+      writing.current ||
+      (next === preference && !error)
+    )
+      return;
     writing.current = true;
     setSaving(true);
     setError("");
     try {
-      setPreference(await writeAppearance(AsyncStorage, next));
+      const { appearance } = await request<{
+        appearance: AppearancePreference;
+      }>("/preferences", owner(), { appearance: next }, "PUT");
+      if (appearance !== next) throw new Error();
+      if (account.current === owner) setPreference(appearance);
     } catch {
-      setError("Appearance could not be saved. Try selecting it again.");
+      if (account.current === owner)
+        setError("Appearance could not be saved. Try selecting it again.");
     } finally {
-      writing.current = false;
-      setSaving(false);
+      if (account.current === owner) {
+        writing.current = false;
+        setSaving(false);
+      }
     }
   }
 
@@ -123,6 +154,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
         preference,
         busy: restoring || saving,
         error,
+        bindAccount,
         changePreference,
       }}
     >

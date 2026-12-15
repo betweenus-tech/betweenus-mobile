@@ -132,7 +132,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
   await page.goto(offlineURL);
-  await expect(page.getByLabel("Offline receivable")).toHaveText("—");
+  await expect(page.getByTestId("ledger-receivable")).toHaveText("—");
   await expect(
     activeText(page, "Incomplete total · Rate needed for AED"),
   ).toBeVisible();
@@ -146,7 +146,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
     "loading legacy does not eagerly rewrite",
   );
   await tab("People");
-  await button("+ Add person").click();
+  await button("Add person").click();
   await button("Choose phone contact").click();
   await activeText(
     page,
@@ -179,7 +179,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await page.evaluate(() => (Storage.prototype.setItem = window.__setItem));
   await button("Save person").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await expect(button("+ Add person")).toBeVisible();
+  await expect(button("Add person")).toBeVisible();
   await button("Open saved person Sam, sam@example.com").click();
   await expect(
     page.getByLabel("Email · optional", { exact: true }),
@@ -191,11 +191,10 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
     "Sam",
   );
   await page.getByLabel("Amount · USD", { exact: true }).fill("10");
-  await button("Date and note").click();
   await page
     .getByLabel("Note · optional", { exact: true })
     .fill("Explicitly linked loan");
-  await button("Save personal record").click();
+  await button("Save expense").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await activeText(page, "Explicitly linked loan", { exact: true }).click();
   await button("Record repayment").click();
@@ -209,7 +208,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await expect(button("Add debt for this person")).toBeVisible();
   await activeText(page, "Owed to you · USD 5.00", { exact: true }).waitFor();
   await button("Back to People").click();
-  await button("+ Add person").click();
+  await button("Add person").click();
   await page.getByLabel("Person name", { exact: true }).fill("Sam");
   await button("Save person").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
@@ -217,7 +216,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await button("Debts and records").click();
   await activeText(page, "Owed to you · USD 0.00", { exact: true }).waitFor();
   await button("Back to People").click();
-  await expect(button("+ Add person")).toBeVisible();
+  await expect(button("Add person")).toBeVisible();
   for (const width of [320, 430]) {
     await page.setViewportSize({ width, height: 932 });
     assert.ok(
@@ -234,7 +233,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   const disk = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("betweenus.offline-ledger.v1")),
   );
-  assert.equal(disk.version, 4);
+  assert.equal(disk.version, 5);
   assert.equal(disk.people.length, 2);
   assert.notEqual(disk.people[0].id, disk.people[1].id);
   assert.deepEqual(
@@ -249,7 +248,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
     const second = { name: "Saved Riley", email: "riley@example.com" };
     if (width === 320) {
       await tab("People");
-      await button("+ Add person").click();
+      await button("Add person").click();
       await page.getByLabel("Person name", { exact: true }).fill(second.name);
       await page
         .getByLabel("Email · optional", { exact: true })
@@ -259,7 +258,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
     } else {
       await button("Back to People").click();
     }
-    await button("+ Add person").click();
+    await button("Add person").click();
     const before = await page.evaluate(() =>
       localStorage.getItem("betweenus.offline-ledger.v1"),
     );
@@ -275,7 +274,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
     );
   }
   await button("Back to People").click();
-  await button("+ Add person").click();
+  await button("Add person").click();
   const unmatched = {
     name: "Unmatched replacement",
     emails: [],
@@ -478,10 +477,10 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await account.goto(accountURL);
   await at("People");
   await activeText(account, "Directory unavailable", { exact: true }).waitFor();
-  await ab("+ Add person").click();
+  await ab("Add person").click();
   fail = false;
   hold = true;
-  await ab("Retry saved people").click();
+  await ab("Reload people").click();
   await expect.poll(() => held !== null).toBe(true);
   assert.deepEqual(held.people, []);
   await account.getByLabel("Person name", { exact: true }).fill("Account Sam");
@@ -508,10 +507,10 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await expect(
     ab("Open saved person Account Sam, borrower@example.com"),
   ).toBeVisible();
-  await expect(ab("+ Add person")).toBeDisabled();
-  await at("Vaults");
-  await ab("Create vault").click();
-  await ab("Choose vault members").click();
+  await expect(ab("Add person")).toBeDisabled();
+  await at("Spaces");
+  await ab("Create space").click();
+  await ab("Choose space members").click();
   await ab("Add a person").click();
   await account.getByLabel("Person name", { exact: true }).fill("Vault Sam");
   await account
@@ -535,7 +534,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   hold = false;
   held = null;
   // Reopen the editor after the retry finishes to check the ready directory.
-  await ab("+ Add person").click();
+  await ab("Add person").click();
   await expect(ab("Choose phone contact")).toBeVisible();
   await checkContactReplacement(
     account,
@@ -567,10 +566,10 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   ).toHaveValue("");
   await account.getByLabel("Back", { exact: true }).click();
   await at("People");
-  await expect(ab("+ Add person")).toBeVisible();
+  await expect(ab("Add person")).toBeVisible();
   await ab("Open saved person Account Sam, borrower@example.com").click();
   await at("People");
-  await expect(ab("+ Add person")).toBeVisible();
+  await expect(ab("Add person")).toBeVisible();
   await account.screenshot({
     path: path.join(screenshots, "betweenus-saved-people-account.png"),
     fullPage: false,
@@ -580,7 +579,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   await at("People");
   await activeText(account, "Directory unavailable", { exact: true }).waitFor();
   fail = false;
-  await ab("Retry saved people").click();
+  await ab("Reload people").click();
   await ab("Open saved person Account Sam, borrower@example.com").waitFor();
   hold = true;
   await account.reload();

@@ -1,4 +1,9 @@
-import { eventRemaining, remaining, type Ledger } from "../offline/model";
+import {
+  eventRemaining,
+  expensePayer,
+  remaining,
+  type Ledger,
+} from "../offline/model";
 
 import { personFields, type SavedPerson } from "./model";
 
@@ -22,7 +27,7 @@ export function editLocalPerson(
 }
 
 export const unpaidPersonDeletionMessage =
-  "Settle all amounts you owe each other, including in archived vaults, before deleting this person.";
+  "Settle all amounts you owe each other, including in archived spaces, before deleting this person.";
 
 export function hasUnpaidPersonObligation(ledger: Ledger, personId: string) {
   if (
@@ -36,18 +41,17 @@ export function hasUnpaidPersonObligation(ledger: Ledger, personId: string) {
 
   return ledger.vaults.some((vault) =>
     vault.events.some((event) => {
+      const payer = expensePayer(event);
+      if (payer.isSelf)
+        return event.participants.some(
+          (person) =>
+            !person.isSelf &&
+            person.id === personId &&
+            eventRemaining(event, personId) > 0,
+        );
+      if (payer.id !== personId) return false;
       const self = event.participants.find((person) => person.isSelf);
-      if (
-        !self ||
-        !event.participants.some(
-          (person) => !person.isSelf && person.id === personId,
-        )
-      )
-        return false;
-
-      if (event.payerId === self.id) return eventRemaining(event, personId) > 0;
-      if (event.payerId === personId) return eventRemaining(event, self.id) > 0;
-      return false;
+      return !!self && eventRemaining(event, self.id) > 0;
     }),
   );
 }

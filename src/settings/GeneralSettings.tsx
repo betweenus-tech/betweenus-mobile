@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import AppearanceSettings from "../appearance/AppearanceSettings";
-import { useUi } from "../offline/ui";
+import { RowIcon, useUi } from "../offline/ui";
 
 export default function GeneralSettings({
   storage,
@@ -20,9 +20,12 @@ export default function GeneralSettings({
       </Text>
       <AppearanceSettings />
       <View style={s.card}>
-        <Text accessibilityRole="header" style={s.cardTitle}>
-          Storage &amp; privacy
-        </Text>
+        <View style={s.row}>
+          <RowIcon name="shield-checkmark-outline" />
+          <Text accessibilityRole="header" style={s.cardTitle}>
+            Storage &amp; privacy
+          </Text>
+        </View>
         {!!account && <Text style={s.label}>{account}</Text>}
         <Text style={s.small}>{storage}</Text>
       </View>

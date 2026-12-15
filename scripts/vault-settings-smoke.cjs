@@ -232,32 +232,43 @@ async function run() {
     const dialog = page.getByRole("dialog");
 
     await page.goto(origin);
-    await button("Create vault").click();
-    await expect(field("Vault title")).toBeVisible();
+    await button("Create space").click();
+    await expect(field("Space name")).toBeVisible();
     await button("Back").click();
     await expect(
       page.getByRole("tab", { name: "Home", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
-    await tab("Vaults");
+    const homePlus = await button("Add debt").boundingBox();
+    await tab("Spaces");
+    const vaultPlus = button("Create space");
+    await expect(vaultPlus).toBeEnabled();
+    assert.deepEqual(await vaultPlus.boundingBox(), homePlus);
+    await vaultPlus.click();
+    await field("Space name").fill("Unsaved account space");
+    await tab("Settings");
+    await tab("Spaces");
+    await vaultPlus.click();
+    await expect(field("Space name")).toHaveValue("");
+    await button("Back").click();
     await button("Open Weekend away").click();
     await expect(text("Outstanding balances")).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Events · 1" }),
     ).toBeVisible();
     await expect(button("Manage members")).toHaveCount(0);
-    await button(/^Vault members/).click();
+    await button(/^Space members/).click();
     await expect(button("Manage members")).toBeVisible();
     await button(/^Membership history/).click();
-    await expect(text("Vault created")).toBeVisible();
+    await expect(text("Space created")).toBeVisible();
     await button(/^Open event Museum admission/).click();
     await button("Mark Morgan paid").click();
     await expect(text("Share USD 50.00 · Paid in full")).toBeVisible();
     await expect(dialog).toHaveCount(0);
 
-    await button("Back to vault").click();
+    await button("Back to space").click();
     await expect(button("Manage members")).toBeVisible();
-    await expect(text("Vault created")).toBeVisible();
-    await button("Add event expense").click();
+    await expect(text("Space created")).toBeVisible();
+    await button("Add event").click();
     await expect(page.getByTestId("form-page")).toBeVisible();
     await expect(dialog).toHaveCount(0);
     await field("Event title").fill("Train tickets");
@@ -293,14 +304,13 @@ async function run() {
     await button("Undo payment partial-payment").click();
     await expect(text("Remaining USD 60.00")).toBeVisible();
     await expect(text("Payment reversed · Morgan")).toBeVisible();
-    await button("Back to vault").click();
-    await button(/^Vault settings/).click();
-    await expect(button("Change vault currency")).toHaveCount(0);
-    await button("Archive vault").click();
-    await expect(button("Reactivate vault")).toBeVisible();
-    await expect(button("Add event expense")).toHaveCount(0);
-    await button("Reactivate vault").click();
-    await expect(button("Add event expense")).toBeVisible();
+    await button("Back to space").click();
+    await expect(button("Change space currency")).toHaveCount(0);
+    await button("Archive space").click();
+    await expect(button("Reactivate space")).toBeVisible();
+    await expect(button("Add event")).toHaveCount(0);
+    await button("Reactivate space").click();
+    await expect(button("Add event")).toBeVisible();
 
     await tab("Settings");
     const appearance = page.getByRole("group", { name: "Appearance" });
@@ -349,7 +359,7 @@ async function run() {
       ),
     );
     console.log(
-      "PASS 320px mocked account web: vault disclosures, guided manual draft, full/partial/undo, archive/reactivate, appearance and FX form failure/retry/peg.",
+      "PASS 320px mocked account web: space disclosures, guided manual draft, full/partial/undo, archive/reactivate, appearance and FX form failure/retry/peg.",
     );
   } finally {
     await browser.close();

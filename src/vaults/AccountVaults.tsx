@@ -1,18 +1,28 @@
+import { BalanceLines } from "../currency/Amounts";
+import { byPersonName } from "../people/order";
+import SpaceTypePicker, { eventSpaceTypes } from "./SpaceTypePicker";
+import type { FloatingAddAction } from "../navigation/MobileShell";
 import { StackPage } from "../navigation/StackPage";
 import { CurrencyField } from "../currency/CurrencySettings";
 import { LEGACY_CURRENCY, money, type Currency } from "../currency/model";
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Text, View } from "react-native";
 import AccountEvents from "../events/AccountEvents";
 import { request, type Balance } from "../api";
 import {
   Button,
-  Choice,
   ContextAction,
   Disclosure,
   Field,
   NavigationRow,
   useUi,
+  countLabel,
 } from "../offline/ui";
 import PersonEditor, {
   type ContactDirectoryStatus,
@@ -65,7 +75,7 @@ export default function AccountVaults({
   rootRevision = 0,
   createRevision = 0,
   onLedgerChanged,
-  onMemberPageActive,
+  onAddActionChange,
   onCancelHomeCreate,
 }: {
   token: string;
@@ -77,7 +87,7 @@ export default function AccountVaults({
   rootRevision?: number;
   createRevision?: number;
   onLedgerChanged?: () => void;
-  onMemberPageActive: (active: boolean) => void;
+  onAddActionChange: (action: FloatingAddAction | undefined) => void;
   onCancelHomeCreate?: () => void;
 }) {
   const { s } = useUi();
@@ -171,11 +181,6 @@ export default function AccountVaults({
       epoch.current++;
     };
   }, [ownerId]);
-  useEffect(() => {
-    onMemberPageActive(managing);
-    return () => onMemberPageActive(false);
-  }, [managing, onMemberPageActive]);
-
   const previousRoot = useRef(rootRevision);
   useEffect(() => {
     if (previousRoot.current === rootRevision) return;
@@ -213,6 +218,24 @@ export default function AccountVaults({
   }
 
   const launchedFromHome = useRef(false);
+  const beginCreate = useCallback(() => {
+    launchedFromHome.current = false;
+    setTitle("");
+    setKind("permanent");
+    setCurrency(mainCurrency);
+    setSelectedIds([]);
+    setDraftError("");
+    setCreating(true);
+  }, [mainCurrency]);
+  useLayoutEffect(() => {
+    if (createRevision || detail) return;
+    onAddActionChange({
+      label: "Create space",
+      onPress: beginCreate,
+      disabled: loading || busy,
+    });
+    return () => onAddActionChange(undefined);
+  }, [createRevision, detail, loading, busy, beginCreate, onAddActionChange]);
   const previousCreate = useRef(0);
   useEffect(() => {
     if (!createRevision || previousCreate.current === createRevision) return;
@@ -248,15 +271,6 @@ export default function AccountVaults({
         setLoading(false);
     }
   }
-  function beginCreate() {
-    launchedFromHome.current = false;
-    setTitle("");
-    setKind("permanent");
-    setCurrency(mainCurrency);
-    setSelectedIds([]);
-    setDraftError("");
-    setCreating(true);
-  }
   function validateMembers() {
     if (
       selectedIds.length > 100 ||
@@ -277,7 +291,7 @@ export default function AccountVaults({
     if (saving.current) return;
     try {
       if (!title.trim() || title.trim().length > 100 || title.includes("\0"))
-        throw new Error("Enter a vault title up to 100 characters.");
+        throw new Error("Enter a space title up to 100 characters.");
       validateMembers();
     } catch (e) {
       setDraftError((e as Error).message);
@@ -305,7 +319,7 @@ export default function AccountVaults({
     } catch (e) {
       if (current(generation, owner))
         setDraftError(
-          `${(e as Error).message} The vault may have been saved. Close this draft and refresh the vault list before retrying to avoid duplicates.`,
+          `${(e as Error).message} The space may have been saved. Close this draft and refresh the space list before retrying to avoid duplicates.`,
         );
     } finally {
       if (current(generation, owner)) {
@@ -391,7 +405,7 @@ export default function AccountVaults({
     } catch (e) {
       if (current(generation, owner))
         setDraftError(
-          `${(e as Error).message} Some changes may already be saved. Your selection is kept; retry safely to finish, or go back and reload the vault.`,
+          `${(e as Error).message} Some changes may already be saved. Your selection is kept; retry safely to finish, or go back and reload the space.`,
         );
     } finally {
       if (current(generation, owner)) {
@@ -453,8 +467,9 @@ export default function AccountVaults({
       <React.Fragment key={vault.id}>
         {index > 0 && <View style={s.line} />}
         <NavigationRow
+          icon={vault.kind === "permanent" ? "repeat-outline" : "flag-outline"}
           title={vault.title}
-          subtitle={`${vault.kind === "permanent" ? "Permanent" : "Temporary"} · ${vault.currency ?? LEGACY_CURRENCY} · ${vault.memberIds.length} members`}
+          subtitle={`${vault.kind === "permanent" ? "Recurring" : "One-time"} · ${vault.currency ?? LEGACY_CURRENCY} · ${countLabel(vault.memberIds.length, "member")}`}
           accessibilityLabel={`Open ${vault.title}`}
           disabled={loading}
           onPress={() => void openDetail(vault.id)}
@@ -483,16 +498,27 @@ export default function AccountVaults({
           kind="detail"
           title={detail.vault.title}
           backLabel={
-            launchedFromHome.current ? "Back to Home" : "Back to vaults"
+            launchedFromHome.current ? "Back to Home" : "Back to spaces"
           }
           busy={busy}
           onBack={backToList}
         >
           <Text style={s.small}>
-            {detail.vault.kind === "permanent" ? "Permanent" : "Temporary"}{" "}
-            vault · {detail.vault.currency ?? LEGACY_CURRENCY}
+            {detail.vault.kind === "permanent" ? "Recurring" : "One-time"} space
+            · {detail.vault.currency ?? LEGACY_CURRENCY}
             {detail.vault.archived ? " · Archived" : ""}
           </Text>
+          {detail.vault.eventCount === 0 && !detail.vault.archived && (
+            <ContextAction
+              title="Change space currency"
+              disabled={busy}
+              onPress={() => {
+                setCurrency(detail.vault.currency ?? LEGACY_CURRENCY);
+                setDraftError("");
+                setEditingCurrency(true);
+              }}
+            />
+          )}
           {!!detail.vault.balances?.length && (
             <View style={s.card}>
               <Text accessibilityRole="header" style={s.cardTitle}>
@@ -500,13 +526,7 @@ export default function AccountVaults({
               </Text>
               {detail.vault.balances.map((balance) => (
                 <View key={balance.currency} style={s.row}>
-                  <Text style={s.label}>
-                    Owed to you ·{" "}
-                    {money(balance.receivableMinor, balance.currency)}
-                  </Text>
-                  <Text style={s.label}>
-                    You owe · {money(balance.payableMinor, balance.currency)}
-                  </Text>
+                  <BalanceLines balance={balance} currency={balance.currency} />
                 </View>
               ))}
             </View>
@@ -523,24 +543,6 @@ export default function AccountVaults({
               if (selectedVaultId.current === detail.vault.id)
                 setSelectedEventId(id);
             }}
-            vaultCurrencyActions={
-              <>
-                <Text style={s.small}>
-                  Vault currency · {detail.vault.currency ?? LEGACY_CURRENCY}
-                </Text>
-                {detail.vault.eventCount === 0 && !detail.vault.archived && (
-                  <ContextAction
-                    title="Change vault currency"
-                    disabled={busy}
-                    onPress={() => {
-                      setCurrency(detail.vault.currency ?? LEGACY_CURRENCY);
-                      setDraftError("");
-                      setEditingCurrency(true);
-                    }}
-                  />
-                )}
-              </>
-            }
             onChanged={() => {
               if (selectedVaultId.current !== detail.vault.id) return;
               invalidateReads();
@@ -550,7 +552,8 @@ export default function AccountVaults({
           />
           <Disclosure
             key={`${detail.vault.id}-members`}
-            title="Vault members"
+            icon="people-outline"
+            title="Space members"
             summary={`${detail.members.length} saved`}
           >
             <Text style={s.small}>
@@ -560,7 +563,7 @@ export default function AccountVaults({
             {!detail.members.length && (
               <Text style={s.small}>No saved members yet.</Text>
             )}
-            {detail.members.map((person, index) => (
+            {byPersonName(detail.members).map((person, index) => (
               <View key={person.id} style={s.history}>
                 <Text style={s.label}>{person.name}</Text>
                 <Text style={s.small}>
@@ -583,22 +586,22 @@ export default function AccountVaults({
           <Disclosure
             key={`${detail.vault.id}-history`}
             title="Membership history"
-            summary={`${detail.history.length} entries`}
+            summary={countLabel(detail.history.length, "entry", "entries")}
           >
             {detail.history.map((entry) => (
               <View key={entry.id} style={s.history}>
                 <Text style={s.label}>
                   {entry.action === "created"
-                    ? "Vault created"
+                    ? "Space created"
                     : entry.action === "member_added"
                       ? "Member added"
                       : entry.action === "member_removed"
                         ? "Member removed"
                         : entry.action === "currency_changed"
-                          ? "Vault currency changed"
+                          ? "Space currency changed"
                           : entry.action === "archived"
-                            ? "Vault archived"
-                            : "Vault reactivated"}
+                            ? "Space archived"
+                            : "Space reactivated"}
                 </Text>
                 <Text style={s.small}>
                   {new Date(entry.createdAt).toLocaleString()}
@@ -612,7 +615,7 @@ export default function AccountVaults({
             </Text>
           )}
           <ContextAction
-            title="Reload vault"
+            title="Reload space"
             icon="refresh"
             disabled={loading || busy}
             onPress={() => void openDetail(detail.vault.id)}
@@ -621,23 +624,15 @@ export default function AccountVaults({
       )}
       {!createRevision && (
         <>
-          <View style={s.rowBetween}>
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text accessibilityRole="header" style={s.title}>
-                Your vaults
-              </Text>
-              <Text style={s.small}>Private to this account</Text>
-            </View>
-            <ContextAction
-              title="Create vault"
-              icon="add"
-              disabled={loading}
-              onPress={beginCreate}
-            />
+          <View style={{ gap: 4 }}>
+            <Text accessibilityRole="header" style={s.title}>
+              Spaces
+            </Text>
+            <Text style={s.small}>Private to this account</Text>
           </View>
           {!loading && !vaults.some((vault) => !vault.archived) && !error && (
             <Text style={s.body}>
-              No active vaults. Create one and choose members now or later.
+              No active spaces. Create one and choose members now or later.
             </Text>
           )}
           {!!vaults.some((vault) => !vault.archived) && (
@@ -647,7 +642,7 @@ export default function AccountVaults({
           )}
           {!!vaults.some((vault) => vault.archived) && (
             <Disclosure
-              title="Archived vaults"
+              title="Archived spaces"
               summary={`${vaults.filter((vault) => vault.archived).length} saved`}
             >
               <View style={s.list}>
@@ -659,7 +654,7 @@ export default function AccountVaults({
       )}
       {loading && (
         <Text accessibilityRole="status" style={s.body}>
-          Loading vaults…
+          Loading spaces…
         </Text>
       )}
       {!!error && (
@@ -669,7 +664,7 @@ export default function AccountVaults({
       )}
       {!createRevision && (
         <ContextAction
-          title="Refresh vaults"
+          title="Refresh spaces"
           icon="refresh"
           disabled={loading || busy}
           onPress={() => void loadList()}
@@ -678,44 +673,34 @@ export default function AccountVaults({
       <StackPage
         busy={busy}
         visible={creating}
-        title="Create vault"
+        title="Create space"
         onBack={() => {
           setCreating(false);
           if (launchedFromHome.current) onCancelHomeCreate?.();
         }}
       >
         <Field
-          label="Vault title"
+          label="Space name"
           value={title}
           onChangeText={setTitle}
           maxLength={100}
           editable={!busy}
         />
         <CurrencyField
-          label="Vault currency"
+          label="Space currency"
           value={currency}
           onChange={setCurrency}
           disabled={busy}
         />
-        <Text style={s.label}>Vault kind</Text>
-        <View style={s.row}>
-          <Choice
-            title="Permanent"
-            active={kind === "permanent"}
-            onPress={() => {
-              if (!busy) setKind("permanent");
-            }}
-          />
-          <Choice
-            title="Temporary"
-            active={kind === "temporary"}
-            onPress={() => {
-              if (!busy) setKind("temporary");
-            }}
-          />
-        </View>
+        <SpaceTypePicker
+          types={eventSpaceTypes}
+          value={kind}
+          onChange={setKind}
+          disabled={busy}
+        />
         <Disclosure
-          title="Choose vault members"
+          icon="people-outline"
+          title="Choose space members"
           summary={`${selectedIds.length} selected · optional`}
         >
           {picker}
@@ -726,7 +711,8 @@ export default function AccountVaults({
           </Text>
         )}
         <Button
-          title={busy ? "Saving vault…" : "Save vault"}
+          large
+          title={busy ? "Saving space…" : "Save space"}
           disabled={busy}
           onPress={() => void saveVault()}
         />
@@ -734,13 +720,13 @@ export default function AccountVaults({
       <StackPage
         busy={busy}
         visible={editingCurrency}
-        title="Change vault currency"
+        title="Change space currency"
         onBack={() => {
           setEditingCurrency(false);
         }}
       >
         <CurrencyField
-          label="Vault currency"
+          label="Space currency"
           value={currency}
           onChange={setCurrency}
           disabled={busy}
@@ -751,6 +737,7 @@ export default function AccountVaults({
           </Text>
         )}
         <Button
+          large
           title={busy ? "Saving currency…" : "Save currency"}
           disabled={busy}
           onPress={() => void saveCurrency()}
@@ -764,7 +751,7 @@ export default function AccountVaults({
       <PersonEditor
         visible={personEditor}
         backLabel={managing ? "Back to manage members" : undefined}
-        note="Saving this person keeps them in People even if you cancel this vault form."
+        note="Saving this person keeps them in People even if you cancel this space form."
         onClose={backFromManageMembers}
         people={allPeople}
         onUseSavedPerson={useSavedPerson}
@@ -776,7 +763,7 @@ export default function AccountVaults({
       {managing && (
         <StackPage
           title="Manage members"
-          backLabel="Back to vault"
+          backLabel="Back to space"
           onBack={backFromManageMembers}
           busy={busy}
         >
@@ -791,6 +778,7 @@ export default function AccountVaults({
             </Text>
           )}
           <Button
+            large
             title={busy ? "Saving members…" : "Save members"}
             disabled={busy}
             onPress={() => void saveRoster()}

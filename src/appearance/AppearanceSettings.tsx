@@ -1,3 +1,4 @@
+import { controlRadius } from "./shape";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import GlassBackdrop from "./GlassBackdrop";
@@ -25,7 +26,7 @@ export default function AppearanceSettings() {
           role="group"
           accessibilityLabel="Appearance"
         >
-          <GlassBackdrop radius={28} />
+          <GlassBackdrop radius={controlRadius} />
           {appearancePreferences.map((option) => {
             const { label, icon } = options[option];
             const selected = preference === option;
@@ -86,13 +87,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   heading: { maxWidth: "100%" },
-  options: { flexDirection: "row", padding: 3, borderRadius: 28 },
+  options: { flexDirection: "row", padding: 3, borderRadius: controlRadius },
   option: {
     width: 44,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 22,
+    borderRadius: controlRadius,
   },
   busy: { opacity: 0.55 },
 });

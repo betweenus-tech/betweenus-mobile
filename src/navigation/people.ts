@@ -40,16 +40,25 @@ export type DetailPath = {
   recordId?: string;
   vaultId?: string;
   eventId?: string;
+  eventFromHome?: true;
+  personalSpace?: true;
 };
 export function backPath(path: DetailPath): DetailPath | null {
   if (path.recordId) {
     const { recordId, ...parent } = path;
     return parent;
   }
+  if (path.eventFromHome) return {};
   if (path.eventId) {
     const { eventId, ...parent } = path;
     return parent;
   }
-  if (path.vaultId || path.personKey || path.savedPersonId) return {};
+  if (
+    path.personalSpace ||
+    path.vaultId ||
+    path.personKey ||
+    path.savedPersonId
+  )
+    return {};
   return null;
 }

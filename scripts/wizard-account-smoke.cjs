@@ -222,10 +222,10 @@ const money = (value) =>
       await page.getByRole("tab", { name, exact: true }).click();
     };
   await page.goto(pageURL);
-  await tab("Vaults");
+  await tab("Spaces");
   await b(`Open ${title}`).click();
   async function draftPitchBooking() {
-    await b("Add event expense").click();
+    await b("Add event").click();
     await field("Event title").fill("Pitch booking");
     await field("Event date").fill("2026-11-20");
     await field("Total amount (AED)").fill("630");
@@ -255,10 +255,10 @@ const money = (value) =>
   await b("Cancel").click();
   await b("Refresh expenses").click();
   await b(/^Open event Pitch booking,/).waitFor();
-  await expect(b("Add event expense")).toBeDisabled();
+  await expect(b("Add event")).toBeDisabled();
   await activeText(page, "Expense save unconfirmed", { exact: true }).waitFor();
   await b("Retry event save").click();
-  await b("Back to vault").waitFor();
+  await b("Back to space").waitFor();
   let events = (await api(`/v1/vaults/${vault.id}/events`)).events;
   assert.equal(events.length, 1);
   assert.equal(events[0].balance.receivableMinor, 58500);
@@ -295,7 +295,7 @@ const money = (value) =>
   await activeText(page, "Payment save unconfirmed", { exact: true }).waitFor();
   await expect(b("Record payment for Player 1")).toBeDisabled();
   await tab("Home");
-  await tab("Vaults");
+  await tab("Spaces");
   await b(`Open ${title}`).click();
   await b(/^Open event Pitch booking,/).click();
   await b("Retry payment").click();
@@ -341,7 +341,7 @@ const money = (value) =>
   assert.equal(current.payments.length, 4);
   assert.equal(current.balance.receivableMinor, 54500);
   assert.equal(nonces.undo[0], nonces.undo[1]);
-  await b("Back to vault").scrollIntoViewIfNeeded();
+  await b("Back to space").scrollIntoViewIfNeeded();
   for (const width of [320, 430]) {
     await page.setViewportSize({ width, height: 932 });
     assert.ok(
@@ -355,17 +355,16 @@ const money = (value) =>
     });
   }
   await page.reload();
-  await tab("Vaults");
+  await tab("Spaces");
   await b(`Open ${title}`).click();
   await b(/^Open event Pitch booking,/).click();
   await activeText(page, "Owed to you · AED 545.00", { exact: true }).waitFor();
-  await b("Back to vault").click();
+  await b("Back to space").click();
   holdVaultRefresh = true;
-  await b("Vault settings").click();
-  await b("Archive vault").click();
+  await b("Archive space").click();
   await expect.poll(() => Boolean(heldVaultRefresh)).toBe(true);
-  await b("Back to vaults").click();
-  await b("Archived vaults").click();
+  await b("Back to spaces").click();
+  await b("Archived spaces").click();
   await expect(b(`Open ${title}`)).toBeEnabled();
   const refreshFinished = page.waitForEvent(
     "requestfinished",
@@ -380,11 +379,11 @@ const money = (value) =>
       ),
   );
   await expect(b(`Open ${title}`)).toBeVisible();
-  await expect(b("Back to vaults")).toHaveCount(0);
+  await expect(b("Back to spaces")).toHaveCount(0);
   await tab("Home");
   const privateBalance = (await api("/v1/vault-balances")).balances[0],
     confirmed = (await api("/v1/balances")).balances[0];
-  await expect(page.getByLabel("Private vault receivable")).toHaveText(
+  await expect(page.getByTestId("private-space-receivable")).toHaveText(
     "Owed to you · —",
   );
   await b("Private balances by currency").click();
@@ -402,21 +401,20 @@ const money = (value) =>
   await expect(b("Main currency, AED UAE Dirham")).toBeEnabled();
   await tab("Home");
   await page
-    .getByLabel("Private vault receivable", { exact: true })
+    .getByTestId("private-space-receivable")
     .filter({ hasText: money(privateBalance.receivableMinor) })
     .waitFor();
   assert.ok(confirmed.receivableMinor >= 5000);
   assert.ok(privateBalance.receivableMinor >= 54500);
-  await tab("Vaults");
-  await b("Archived vaults").click();
+  await tab("Spaces");
+  await b("Archived spaces").click();
   await b(`Open ${title}`).click();
-  await b("Vault settings").click();
-  await b("Reactivate vault").waitFor();
-  await expect(b("Add event expense")).toHaveCount(0);
-  await b("Reactivate vault").click();
-  await b("Archive vault").waitFor();
-  await expect(b("Add event expense")).toBeEnabled();
-  await b("Add event expense").click();
+  await b("Reactivate space").waitFor();
+  await expect(b("Add event")).toHaveCount(0);
+  await b("Reactivate space").click();
+  await b("Archive space").waitFor();
+  await expect(b("Add event")).toBeEnabled();
+  await b("Add event").click();
   await field("Event title").fill("Manual sides");
   await field("Total amount (AED)").fill("100");
   await b("Next").click();
@@ -480,7 +478,7 @@ const money = (value) =>
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(paid).toBeDisabled();
   assert.equal(nonces.payment.length, countBefore + 1);
-  await b("Back to vault").click();
+  await b("Back to space").click();
   await b(/^Open event Manual sides,/).click();
   await b("Retry payment").click();
   await expect(
@@ -524,7 +522,7 @@ const money = (value) =>
     })
   ).event;
   assert.equal(legacy.partialPayments, true);
-  await b("Back to vault").click();
+  await b("Back to space").click();
   await b(/^Open event Legacy account event,/).click();
   await b("Record payment for Player 1").click();
   await field("Payment amount · AED").fill("0.25");
@@ -535,10 +533,10 @@ const money = (value) =>
     25,
   );
 
-  await b("Back to vault").click();
+  await b("Back to space").click();
   await draftPitchBooking();
   await b("Save event").click();
-  await b("Back to vault").waitFor();
+  await b("Back to space").waitFor();
   const identical = (await api(`/v1/vaults/${vault.id}/events`)).events.filter(
     (item) => item.title === "Pitch booking",
   );
@@ -547,7 +545,7 @@ const money = (value) =>
   assert.notEqual(nonces.event[0], nonces.event.at(-1));
   holdList = true;
   await tab("Home");
-  await tab("Vaults");
+  await tab("Spaces");
   await expect.poll(() => !!heldList).toBe(true);
   await tab("Settings");
   await b("Sign out").click();
@@ -555,7 +553,7 @@ const money = (value) =>
   await activeText(page, "Email me a code", { exact: true }).click();
   await field("Email code").fill("123456");
   await activeText(page, "Verify & sign in", { exact: true }).click();
-  await tab("Vaults");
+  await tab("Spaces");
   await heldList.route.fulfill({
     status: heldList.status,
     contentType: "application/json",
@@ -567,7 +565,7 @@ const money = (value) =>
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   console.log(
-    "PASS real loopback demo API account wizard:630/14→585, same-ownerrefresh, event/payment lost response reconciled after close, refresh and navigation, identical saves use fresh UUIDs, failed-before-commit and undo retry use same UUID exactly once, overpayblock, installment and one-tap full remaining, double tap, legacy omitted flag, stale full payment, reload, archive/reactivate and Back during delayed vault refresh, manualzero/custom/externalselfpayer, privatevsconfirmedbalances, crossownerstaleresponseisolation,320/430. Authmocked; no realemails/productioncalls.",
+    "PASS real loopback demo API account wizard:630/14→585, same-ownerrefresh, event/payment lost response reconciled after close, refresh and navigation, identical saves use fresh UUIDs, failed-before-commit and undo retry use same UUID exactly once, overpayblock, installment and one-tap full remaining, double tap, legacy omitted flag, stale full payment, reload, archive/reactivate and Back during delayed space refresh, manualzero/custom/externalselfpayer, privatevsconfirmedbalances, crossownerstaleresponseisolation,320/430. Authmocked; no realemails/productioncalls.",
   );
   await browser.close();
 })().catch((error) => {

@@ -1,19 +1,24 @@
+import { createValuation } from "../src/currency/model";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   addPayment,
   createEvent,
+  deleteArchivedVault,
   emptyLedger,
   eventBalances,
   eventPayment,
   eventRemaining,
   eventUndo,
   historyFor,
+  migrateLedger,
   participants,
   remaining,
   split,
   setVaultArchived,
   unpaidVaultSharesMinor,
+  homeOutstanding,
+  setLocalVaultCurrency,
   totals,
   undoPayment,
   validateLedger,
@@ -171,6 +176,54 @@ test("confirmed archiving settles outstanding shares, preserves history and excl
   assert.equal(validateLedger(archived), archived);
   assert.equal(validateLedger(ledger), ledger);
 });
+test("deleting an archived space removes only its records and nested history", () => {
+  const event = { ...football(), currency: "USD" as const };
+  const space = {
+    id: "football",
+    title: "Football",
+    kind: "permanent" as const,
+    archived: false,
+    currency: event.currency,
+    events: [event],
+  };
+  const person = {
+    id: "sam",
+    name: "Sam",
+    source: "custom" as const,
+    phone: null,
+    email: null,
+    createdAt: "2026-12-01T00:00:00Z",
+  };
+  const personal = {
+    id: "personal",
+    name: person.name,
+    personId: person.id,
+    direction: "lent" as const,
+    currency: event.currency,
+    amountMinor: 1000,
+    date: event.date,
+    note: "",
+    payments: addPayment(1000, [], 400),
+  };
+  const other = { ...space, id: "another", events: [] };
+  const ledger = {
+    ...emptyLedger(),
+    people: [person],
+    vaults: [space, other],
+    records: [personal, { ...personal, id: "linked", vaultId: space.id }],
+  };
+  assert.throws(() => deleteArchivedVault(ledger, space.id), /Only archived/);
+  const archived = setVaultArchived(ledger, space.id, true);
+  const deleted = validateLedger(deleteArchivedVault(archived, space.id));
+  assert.deepEqual(deleted, {
+    ...ledger,
+    vaults: [other],
+    records: [personal],
+  });
+  assert.deepEqual(homeOutstanding(deleted), homeOutstanding(archived));
+  assert.throws(() => deleteArchivedVault(deleted, space.id), /not found/);
+});
+
 test("saved prototype-like participant IDs cannot read inherited payment history", () => {
   const e = football();
   e.participants[1].id = "constructor";
@@ -312,4 +365,293 @@ test("damaged persisted data is not overwritten on load", async () => {
     /Load/,
   );
   assert.equal(writes, 0);
+});
+
+test("Home shows only my remaining share when another participant paid", () => {
+  // AED 630 split 17 ways. The payer and I each have a 37.06 share.
+  const event = createEvent({
+    title: "Town Square football",
+    date: "2026-12-11",
+    totalMinor: 63000,
+    names: [
+      "You",
+      "Alex",
+      ...Array.from({ length: 15 }, (_, i) => `Player ${i + 1}`),
+    ],
+    selfIndex: 0,
+    payerIndex: 1,
+  });
+  const self = event.participants[0].id;
+  const space = {
+    id: "v",
+    title: "Friday Football",
+    kind: "permanent" as const,
+    archived: false,
+    events: [event],
+  };
+  const rows = (expense: typeof event) =>
+    homeOutstanding({
+      ...emptyLedger(),
+      vaults: [{ ...space, events: [expense] }],
+    });
+  assert.equal(unpaidVaultSharesMinor(space), 59294n);
+  assert.equal(rows(event)[0].payableMinor, 3706);
+  assert.equal(rows(event)[0].receivableMinor, 0);
+  assert.deepEqual(rows(event)[0].counterparties, ["Alex"]);
+  const partial = eventPayment(event, self, 1000);
+  assert.equal(rows(partial)[0].payableMinor, 2706);
+  const settled = eventPayment(partial, self, 2706);
+  assert.ok(unpaidVaultSharesMinor({ ...space, events: [settled] }) > 0n);
+  assert.deepEqual(rows(settled), []);
+  assert.equal(
+    rows(eventUndo(settled, self, settled.payments[self][1].id))[0]
+      .payableMinor,
+    2706,
+  );
+  const outsideSplit = {
+    ...event,
+    participants: event.participants.filter((p) => !p.isSelf),
+  };
+  assert.deepEqual(rows(outsideSplit), []);
+});
+
+test("Home includes only unpaid counterparties and active records in the two currency totals", () => {
+  const event = football();
+  const settled = eventPayment(event, event.participants[1].id, 4500);
+  const partial = eventPayment(settled, event.participants[2].id, 1000);
+  const space = {
+    id: "v",
+    title: "Football",
+    kind: "permanent" as const,
+    archived: false,
+    events: [partial],
+  };
+  const record = {
+    id: "loan",
+    name: "Sam",
+    direction: "borrowed" as const,
+    currency: "USD" as const,
+    amountMinor: 500,
+    payments: [],
+    date: "2026-12-11",
+    note: "",
+  };
+  const rows = homeOutstanding({
+    ...emptyLedger(),
+    vaults: [space, { ...space, id: "archive", archived: true }],
+    records: [record, { ...record, id: "old", vaultId: "archive" }],
+  });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].id, "loan");
+  assert.deepEqual(rows[0].counterparties, ["Sam"]);
+  assert.equal(rows[1].receivableMinor, 53000);
+  assert.deepEqual(
+    rows[1].counterparties,
+    event.participants.slice(2).map((p) => p.name),
+  );
+  const totals = createValuation({
+    mainCurrency: "AED",
+    rates: [
+      {
+        baseCurrency: "USD",
+        quoteCurrency: "AED",
+        rate: "3.67",
+        source: "manual",
+        asOf: "2026-12-11",
+      },
+    ],
+  }).balances(rows);
+  assert.equal(totals.receivableMinor, 53000n);
+  assert.equal(totals.payableMinor, 1835n);
+  assert.deepEqual(
+    createValuation({ mainCurrency: "AED", rates: [] }).balances(rows)
+      .missingCurrencies,
+    ["USD"],
+  );
+});
+test("a debt in an eventless vault keeps its currency and settles once on archive", () => {
+  const ledger: Ledger = {
+    ...emptyLedger(),
+    vaults: [
+      {
+        id: "v",
+        title: "Trip",
+        currency: "USD",
+        archived: false,
+        kind: "debt",
+        events: [],
+      },
+    ],
+    records: [
+      {
+        id: "debt",
+        vaultId: "v",
+        name: "Sam",
+        direction: "lent",
+        currency: "USD",
+        amountMinor: 1000,
+        date: "2026-12-01",
+        note: "",
+        payments: addPayment(1000, [], 400),
+      },
+    ],
+  };
+  assert.throws(() => setLocalVaultCurrency(ledger, "v", "AED"), /locked/);
+  assert.equal(totals(validateLedger(ledger)).receivableMinor, 600);
+  const archived = validateLedger(setVaultArchived(ledger, "v", true));
+  assert.equal(archived.records[0].payments[1].amountMinor, 600);
+  assert.equal(archived.records[0].payments[1].source, "archive");
+  assert.equal(
+    totals(setVaultArchived(archived, "v", false)).receivableMinor,
+    0,
+  );
+  assert.throws(
+    () => validateLedger({ ...archived, records: ledger.records }),
+    /Reactivate/,
+  );
+  assert.throws(() => validateLedger({ ...ledger, vaults: [] }), /belong/);
+});
+
+import { updateEvent, sharedExpenseBalances } from "../src/offline/model";
+import { percentageShares, toBasisPoints } from "../src/events/percentages";
+test("proportional splits conserve every minor unit and break tied remainders by participant order", () => {
+  assert.deepEqual(
+    percentageShares(101, ["50", "25.00", "25"].map(toBasisPoints)),
+    [51, 25, 25],
+  );
+  assert.deepEqual(percentageShares(1, [5000, 5000]), [1, 0]);
+  assert.throws(() => percentageShares(100, [2000, 5000]), /100%/);
+  assert.throws(() => toBasisPoints("1.234"), /decimal/);
+});
+test("ending a trip preserves unpaid shares and payment history until its last expense settles", () => {
+  const first = createEvent({
+    title: "Taxi",
+    date: "2026-12-10",
+    totalMinor: 101,
+    names: ["You", "Ani"],
+    selfIndex: 0,
+    payerIndex: 0,
+  });
+  const second = {
+    ...first,
+    id: "hotel",
+    title: "Hotel",
+    payerId: first.participants[1].id,
+  };
+  const vault = {
+    id: "trip",
+    title: "Trip",
+    kind: "temporary" as const,
+    trip: true as const,
+    archived: false,
+    events: [first, second],
+  };
+  const ledger: Ledger = { version: 1, records: [], vaults: [vault] };
+  assert.deepEqual(
+    sharedExpenseBalances(vault.events).map((row) => [
+      row.debtor.isSelf,
+      row.creditor.name,
+      row.amountMinor,
+    ]),
+    [[true, "Ani", 1n]],
+  );
+  const ended = setVaultArchived(ledger, vault.id, true);
+  assert.equal(ended.vaults[0].archived, false);
+  assert.deepEqual(ended.vaults[0].events, vault.events);
+  const pay = (current: Ledger, event: typeof first, index: number) =>
+    updateEvent(current, vault.id, event.id, (entry) =>
+      eventPayment(
+        entry,
+        entry.participants[index].id,
+        eventRemaining(entry, entry.participants[index].id),
+      ),
+    );
+  const paidFirst = pay(ended, first, 1);
+  assert.equal(paidFirst.vaults[0].archived, false);
+  const settled = validateLedger(pay(paidFirst, second, 0));
+  assert.equal(settled.vaults[0].archived, true);
+  assert.equal(
+    setVaultArchived(settled, vault.id, false).vaults[0].ended,
+    false,
+  );
+  assert.equal(
+    setVaultArchived(
+      { ...ledger, vaults: [{ ...vault, events: [] }] },
+      vault.id,
+      true,
+    ).vaults[0].archived,
+    true,
+  );
+});
+
+test("mixed legacy spaces keep events, repayments and balances when debts move", () => {
+  const event = { ...football(), currency: "USD" as const };
+  const old: Ledger = {
+    ...emptyLedger(),
+    version: 4,
+    vaults: [
+      {
+        id: "weekly",
+        title: "Friday",
+        kind: "permanent",
+        weekday: 5,
+        currency: "USD",
+        archived: false,
+        events: [event],
+      },
+      {
+        id: "only",
+        title: "Loans",
+        kind: "temporary",
+        currency: "USD",
+        archived: false,
+        events: [],
+      },
+    ],
+    records: ["weekly", "only"].map((vaultId, index) => ({
+      id: index === 0 ? "migrated-debts-1" : "other",
+      vaultId,
+      name: "Lee",
+      currency: "USD",
+      direction: "lent",
+      date: "2026-12-01",
+      amountMinor: 1280,
+      note: "Bus",
+      payments: addPayment(1280, [], 320),
+    })),
+  };
+  const original = JSON.stringify(old);
+  const migrated = migrateLedger(old);
+  assert.equal(JSON.stringify(old), original);
+  assert.equal(migrateLedger(migrated), migrated);
+  const destination = migrated.records[0].vaultId;
+  assert.ok(
+    destination &&
+      destination !== "weekly" &&
+      destination !== "migrated-debts-1",
+  );
+  assert.equal(migrated.vaults.find((v) => v.id === destination)?.kind, "debt");
+  assert.equal(migrated.vaults.find((v) => v.id === "only")?.kind, "debt");
+  assert.deepEqual(
+    migrated.vaults.find((v) => v.id === "weekly"),
+    old.vaults[0],
+  );
+  assert.deepEqual(migrated.records[0], {
+    ...old.records[0],
+    vaultId: destination,
+  });
+  assert.deepEqual(totals(migrated), totals(old));
+  assert.throws(
+    () => validateLedger({ ...migrated, records: old.records }),
+    /Debt must belong/,
+  );
+  assert.throws(
+    () =>
+      validateLedger({
+        ...migrated,
+        vaults: [{ ...old.vaults[0], kind: "debt" }],
+        records: [],
+      }),
+    /Invalid space/,
+  );
 });

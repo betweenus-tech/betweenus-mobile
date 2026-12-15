@@ -297,3 +297,15 @@ export type BalanceRow = {
   receivableMinor: number | bigint;
   payableMinor: number | bigint;
 };
+
+export function balanceText(
+  direction: string,
+  minor: number | bigint | null,
+  currency: Currency,
+) {
+  const value = minor === null ? "—" : money(minor, currency);
+  return {
+    value,
+    label: `${direction}, ${minor === null ? "unavailable" : value}`,
+  };
+}

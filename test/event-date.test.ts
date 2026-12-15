@@ -91,7 +91,7 @@ test("new dates persist as strings while existing event dates/repayments/archive
     },
   });
   const loaded = await store.load();
-  assert.equal(loaded.version, 4);
+  assert.equal(loaded.version, 5);
   assert.deepEqual(loaded.records, initial.records);
   assert.deepEqual(loaded.vaults[0], {
     ...initial.vaults[0],
@@ -131,5 +131,17 @@ test("new dates persist as strings while existing event dates/repayments/archive
     Object.hasOwn(restored.vaults[1], "date"),
     false,
     "vault remains a date-free container",
+  );
+});
+
+import { suggestedEventDate } from "../src/offline/eventDate";
+test("weekly suggestions use the local weekday and skip already recorded occurrences", () => {
+  const thursday = new Date(2026, 11, 10, 12);
+  assert.equal(suggestedEventDate(undefined, [], thursday), "2026-12-10");
+  assert.equal(suggestedEventDate(5, ["2026-12-04"], thursday), "2026-12-11");
+  assert.equal(suggestedEventDate(5, ["2026-12-11"], thursday), "2026-12-18");
+  assert.equal(
+    suggestedEventDate(5, [], new Date(2026, 11, 11, 23)),
+    "2026-12-11",
   );
 });

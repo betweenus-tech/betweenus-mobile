@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   amountInput,
   amountToMinor,
+  balanceText,
   createValuation,
   defaultSettings,
   isCurrency,
@@ -279,4 +280,23 @@ test("settings durability and retries preserve original payment history, amounts
     ).receivableMinor,
     918125n,
   );
+});
+
+test("spoken balances retain direction and currency precision, including zero and unavailable", () => {
+  assert.deepEqual(balanceText("Owed to you", 0n, "JPY"), {
+    value: "JPY 0",
+    label: "Owed to you, JPY 0",
+  });
+  assert.deepEqual(balanceText("You owe", 12050, "USD"), {
+    value: "USD 120.50",
+    label: "You owe, USD 120.50",
+  });
+  assert.deepEqual(balanceText("Owed to you", 1234567n, "KWD"), {
+    value: "KWD 1,234.567",
+    label: "Owed to you, KWD 1,234.567",
+  });
+  assert.deepEqual(balanceText("You owe", null, "USD"), {
+    value: "—",
+    label: "You owe, unavailable",
+  });
 });

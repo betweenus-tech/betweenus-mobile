@@ -1,3 +1,5 @@
+import { participantLabels } from "./participantLabels";
+import { percentageShares, toBasisPoints } from "./percentages";
 import {
   amountToMinor,
   exponent,
@@ -16,7 +18,8 @@ export type EventDraft = {
   selectedPersonIds: string[];
   includeMe: boolean;
   payerId: string | null;
-  splitMode: "equal" | "manual";
+  splitMode: "equal" | "manual" | "percentage";
+  percentages?: Record<string, string>;
   manualAmounts: Record<string, string>;
   partialPayments: boolean;
 };
@@ -111,7 +114,20 @@ export function previewAllocations(
         })),
       );
     }
+  } else if (draft.splitMode === "percentage") {
+    try {
+      const values = participantIds.map((id) =>
+        toBasisPoints(draft.percentages?.[id] ?? ""),
+      );
+      const amounts = percentageShares(totalMinor ?? 0, values);
+      participantIds.forEach((participantId, index) =>
+        allocations.push({ participantId, shareMinor: amounts[index] }),
+      );
+    } catch (error) {
+      errors.push((error as Error).message);
+    }
   } else if (draft.splitMode === "manual") {
+    const labels = participantLabels(people);
     for (const participantId of participantIds) {
       const input = Object.prototype.hasOwnProperty.call(
         draft.manualAmounts,
@@ -121,11 +137,7 @@ export function previewAllocations(
         : "";
       const shareMinor = amountToMinor(input, currency, true);
       if (shareMinor === null) {
-        const name =
-          participantId === "self"
-            ? "You"
-            : people.find((person) => person.id === participantId)?.name ||
-              "Participant";
+        const name = labels.get(participantId) ?? "Participant";
         errors.push(
           `${name}: enter a nonnegative share with ${exponent(currency) ? `at most ${exponent(currency)} decimal places` : "no decimal places"} (zero is allowed).`,
         );
@@ -190,9 +202,9 @@ export function buildEventSubmission(
     currency,
     participantIds: preview.participantIds,
     payerId: draft.payerId,
-    splitMode: draft.splitMode,
+    splitMode: draft.splitMode === "percentage" ? "manual" : draft.splitMode,
     partialPayments: draft.partialPayments,
-    ...(draft.splitMode === "manual"
+    ...(draft.splitMode !== "equal"
       ? { allocations: preview.allocations }
       : {}),
   };

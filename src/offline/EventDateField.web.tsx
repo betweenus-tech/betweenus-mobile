@@ -5,6 +5,7 @@ import type { EventDateFieldProps } from "./eventDate";
 import { useUi } from "./ui";
 /** Browser date input is separate so native bundles never import DOM controls. */
 export default function EventDateField({
+  label = "Event date",
   value,
   onChange,
   disabled = false,
@@ -12,10 +13,10 @@ export default function EventDateField({
   const { scheme, c, s } = useUi();
   return (
     <View style={{ gap: 8 }}>
-      <Text style={s.label}>Event date</Text>
+      <Text style={s.label}>{label}</Text>
       <input
         type="date"
-        aria-label="Event date"
+        aria-label={label}
         value={value}
         disabled={disabled}
         onKeyUp={(event) => {
@@ -35,15 +36,17 @@ export default function EventDateField({
           boxSizing: "border-box",
           minWidth: 0,
           width: "100%",
-          minHeight: 52,
-          padding: 15,
+          minHeight: s.input.minHeight,
+          padding: s.input.padding,
           border: `1px solid ${c.inputBorder}`,
-          borderRadius: 12,
+          borderRadius: s.input.borderRadius,
           background: c.surface,
+          outlineColor: c.accent,
+          opacity: disabled ? 0.55 : 1,
           colorScheme: scheme,
           color: c.ink,
           font: "inherit",
-          fontSize: 16,
+          fontSize: s.input.fontSize,
         }}
       />
     </View>

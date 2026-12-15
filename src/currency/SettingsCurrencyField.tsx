@@ -1,6 +1,5 @@
 import { StackPage } from "../navigation/StackPage";
 import { usePageAppeared } from "../navigation/PageStack";
-import GlassBackdrop from "../appearance/GlassBackdrop";
 import { Ionicons } from "@expo/vector-icons";
 import { type ReactNode, useMemo, useState } from "react";
 import {
@@ -12,12 +11,11 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { NavigationRow, useUi } from "../offline/ui";
+import { Field, NavigationRow, PageButton, useUi } from "../offline/ui";
 import { currencies, currencyName, type Currency } from "./model";
 
 export function CurrencySheet({
@@ -60,22 +58,14 @@ export function CurrencySheet({
           accessibilityViewIsModal
           style={[
             styles.panel,
-            { height: Math.max(224, height / 3), backgroundColor: c.surface },
+            { height: Math.max(288, height / 3), backgroundColor: c.surface },
           ]}
         >
           <View style={[s.rowBetween, { paddingHorizontal: 16 }]}>
             <Text accessibilityRole="header" style={[s.cardTitle, { flex: 1 }]}>
               {title}
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={closeLabel}
-              onPress={close}
-              style={styles.close}
-            >
-              <GlassBackdrop radius={22} />
-              <Ionicons name="close" color={c.ink} size={22} />
-            </Pressable>
+            <PageButton close label={closeLabel} onPress={close} />
           </View>
           {children}
         </SafeAreaView>
@@ -93,7 +83,7 @@ export function CurrencyList({
   options: readonly Currency[];
   onSelect: (code: Currency) => void;
 }) {
-  const { c, s, scheme } = useUi();
+  const { c, s } = useUi();
   const { height } = useWindowDimensions();
   const [query, setQuery] = useState("");
   const search = query.trim().toLowerCase();
@@ -111,17 +101,14 @@ export function CurrencyList({
   return (
     <>
       <View style={[styles.header, { borderBottomColor: c.line }]}>
-        <TextInput
-          accessibilityLabel="Search currencies"
+        <Field
+          label="Search currencies"
           placeholder="Search by name or code"
           value={query}
           onChangeText={setQuery}
           autoCorrect={false}
           autoCapitalize="none"
           returnKeyType="search"
-          placeholderTextColor={c.placeholder}
-          keyboardAppearance={scheme}
-          style={[s.input, styles.search]}
         />
       </View>
       <FlatList
@@ -189,6 +176,7 @@ export function CurrencyRow({
   return (
     <View style={[s.list, compact && { flex: 1 }]}>
       <NavigationRow
+        icon={compact ? undefined : "cash-outline"}
         title={label}
         subtitle={compact ? value : `${value} · ${currencyName(value)}`}
         accessibilityLabel={`${label}, ${value} ${currencyName(value)}`}
@@ -203,12 +191,12 @@ export default function SettingsCurrencyField({
   label,
   value,
   onChange,
-  disabled,
+  disabled = false,
 }: {
   label: string;
   value: Currency;
   onChange: (currency: Currency) => void;
-  disabled: boolean;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -250,8 +238,8 @@ const styles = StyleSheet.create({
     maxWidth: 600,
     maxHeight: "100%",
     flexShrink: 1,
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     overflow: "hidden",
   },
   header: {
@@ -259,12 +247,5 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  close: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  search: { minHeight: 44, paddingVertical: 8 },
   option: { minHeight: 48, paddingVertical: 12, paddingHorizontal: 18 },
 });

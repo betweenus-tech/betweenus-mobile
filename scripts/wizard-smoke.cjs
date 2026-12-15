@@ -71,9 +71,9 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
       await page.getByRole("tab", { name, exact: true }).click();
     };
   await page.goto(url);
-  await tab("Vaults");
+  await tab("Spaces");
   await activeText(page, "Weekly team", { exact: true }).click();
-  await b("Add event expense").click();
+  await b("Add event").click();
   await field("Event title").fill("Manual training");
   await field("Event date").fill("2028-02-29");
   await field("Total amount (AED)").fill("100");
@@ -187,10 +187,10 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await b("Save payment").click();
   await activeText(page, "Owed to you · AED 60.00", { exact: true }).waitFor();
   await b("Payment history · Player 1").click();
-  await b("Undo payment").last().click();
+  await b("Undo payment · Player 1").last().click();
   await activeText(page, "Owed to you · AED 80.00", { exact: true }).waitFor();
-  await b("Back to vault").click();
-  await b("Add event expense").click();
+  await b("Back to space").click();
+  await b("Add event").click();
   await field("Event title").fill("Team only");
   await field("Total amount (AED)").fill("30");
   await expect(toggle).not.toBeChecked();
@@ -225,15 +225,14 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
     exact: true,
   }).waitFor();
   await b("Payment history · Player 1").click();
-  await b("Undo payment").click();
+  await b("Undo payment · Player 1").click();
   await activeText(page, "Owed to you · AED 30.00", { exact: true }).waitFor();
   await expect(paid).toBeVisible();
   await page.reload();
-  await tab("Vaults");
+  await tab("Spaces");
   await activeText(page, "Weekly team", { exact: true }).click();
   await activeText(page, "Events · 3", { exact: true }).waitFor();
-  await b("Vault settings").click();
-  await b("Archive vault").click();
+  await b("Archive space").click();
   await b("Mark paid and archive").click();
   await tab("Settings");
   await b("Main currency, USD US Dollar").click();
@@ -243,13 +242,13 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
     .click();
   await tab("Home");
   await page
-    .getByLabel("Offline receivable", { exact: true })
+    .getByTestId("ledger-receivable")
     .filter({ hasText: "AED 0.00" })
     .waitFor();
   const disk = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("betweenus.offline-ledger.v1")),
   );
-  assert.equal(disk.version, 4);
+  assert.equal(disk.version, 5);
   assert.deepEqual(
     { ...disk.vaults[0].events[0], payments: {} },
     { ...old, currency: "AED" },
@@ -281,11 +280,10 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
     "a saved person named You is not inferred to be the owner",
   );
   await page.setViewportSize({ width: 320, height: 932 });
-  await tab("Vaults");
-  await b("Archived vaults").click();
+  await tab("Spaces");
+  await b("Archived spaces").click();
   await activeText(page, "Weekly team", { exact: true }).click();
-  await b("Vault settings").click();
-  await b("Reactivate vault").click();
+  await b("Reactivate space").click();
   const earlierEvent = page.getByRole("button").filter({
     has: activeText(page, old.title, { exact: true }),
   });
@@ -303,13 +301,13 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await expectEarlierBalance("0.00");
   await page.setViewportSize({ width: 390, height: 932 });
   await page.reload();
-  await tab("Vaults");
+  await tab("Spaces");
   await activeText(page, "Weekly team", { exact: true }).click();
   await expectEarlierBalance("0.00");
   await earlierEvent.click();
-  await b("Payment history · Player 1").click();
-  await b("Undo payment").click();
-  await b("Back to vault").click();
+  await b(/^Payment history · Player 1, Participant /).click();
+  await b(/^Undo payment · Player 1, Participant /).click();
+  await b("Back to space").click();
   await expectEarlierBalance("50.00");
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);

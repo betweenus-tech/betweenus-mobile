@@ -165,11 +165,16 @@ async function main() {
       const color = theme === "dark" ? "rgb(9, 11, 11)" : "rgb(242, 243, 245)";
       await expect(tablist).toHaveCSS("padding-bottom", "4px");
       await expect(tablist).toHaveCSS("background-color", color);
-      for (const name of ["Home", "People", "Vaults", "Settings"]) {
+      for (const name of ["Home", "People", "Spaces", "Settings"]) {
         await tab(name);
         await expect(
           tablist.getByRole("tab", { name, selected: true }),
         ).toBeVisible();
+        assert.equal(
+          await tablist.getByTestId("tab-glass-lens").count(),
+          0,
+          "The foreground glass should clear when the tab is activated",
+        );
         const { barBottom, buttonBottom, viewportBottom } =
           await tablist.evaluate((bar) => ({
             barBottom: bar.getBoundingClientRect().bottom,
@@ -200,22 +205,22 @@ async function main() {
     await bottomTabs("offline", "dark");
     await selected("System");
     await tab("People");
-    await button("+ Add person").click();
+    await button("Add person").click();
     await expect(page.getByTestId("form-page")).toBeVisible();
     await expect(sheet).toBeHidden();
     await screenshot("offline-person-dark-320");
     await button("Back").click();
-    await tab("Vaults");
+    await tab("Spaces");
     await page.getByText("Training", { exact: true }).click();
-    await page.getByRole("button", { name: /^Vault members ·/ }).click();
+    await page.getByRole("button", { name: /^Space members ·/ }).click();
     await button("Manage members").click();
     await expect(
       page.getByRole("heading", { name: "Manage members" }),
     ).toBeVisible();
     await expect(sheet).toBeHidden();
     await screenshot("offline-roster-dark-320");
-    await button("Back to vault").click();
-    await button("Add event expense").click();
+    await button("Back to space").click();
+    await button("Add event").click();
     await field("Event title").fill("Practice");
     await field("Event date").fill("2028-02-29");
     await field("Total amount (AED)").fill("100");
@@ -296,7 +301,7 @@ async function main() {
     await button("Switch mode").click();
 
     await page.setViewportSize({ width: 430, height: 932 });
-    await button("Use account mode").click();
+    await button("Continue with an account").click();
     await expect(field("Email address")).toBeVisible();
     await screenshot("account-signin-dark-430");
     await page.evaluate(

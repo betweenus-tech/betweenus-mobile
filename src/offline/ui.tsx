@@ -1,3 +1,4 @@
+import { controlRadius } from "../appearance/shape";
 import { Ionicons } from "@expo/vector-icons";
 import GlassBackdrop from "../appearance/GlassBackdrop";
 import { palettes, type ThemeColors } from "../appearance/colors";
@@ -9,8 +10,18 @@ import {
   Text,
   TextInput,
   TextInputProps,
+  useWindowDimensions,
   View,
 } from "react-native";
+
+export function countLabel(
+  count: number,
+  singular: string,
+  plural = singular + "s",
+) {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 export function Button({
   title,
   accessibilityLabel,
@@ -44,7 +55,7 @@ export function Button({
       ]}
     >
       <GlassBackdrop
-        radius={large ? 28 : 24}
+        radius={controlRadius}
         disabled={disabled}
         tint={destructive ? c.errorSurface : secondary ? undefined : c.action}
       />
@@ -62,6 +73,62 @@ export function Button({
   );
 }
 type IconName = keyof typeof Ionicons.glyphMap;
+
+export function PageButton({
+  label,
+  close = false,
+  disabled = false,
+  onPress,
+}: {
+  label: string;
+  close?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const { c, s } = useUi();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        s.backButton,
+        pressed && s.pressed,
+        disabled && { opacity: 0.5 },
+      ]}
+    >
+      <GlassBackdrop radius={22} disabled={disabled} />
+      <Ionicons
+        aria-hidden
+        name={close ? "close" : "chevron-back"}
+        size={24}
+        color={c.ink}
+        allowFontScaling={false}
+      />
+    </Pressable>
+  );
+}
+
+export function RowIcon({ name }: { name: IconName }) {
+  const { c } = useUi();
+  return (
+    <View
+      aria-hidden
+      style={{
+        width: 34,
+        height: 34,
+        borderRadius: 11,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: c.selected,
+      }}
+    >
+      <Ionicons aria-hidden name={name} size={20} color={c.accent} />
+    </View>
+  );
+}
 
 export function ContextAction({
   title,
@@ -94,7 +161,7 @@ export function ContextAction({
       ]}
     >
       <GlassBackdrop
-        radius={24}
+        radius={controlRadius}
         disabled={disabled}
         tint={danger ? c.errorSurface : undefined}
       />
@@ -124,6 +191,8 @@ export function NavigationRow({
   icon?: IconName;
 }) {
   const { c, s } = useUi();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 360;
   return (
     <Pressable
       accessibilityRole="button"
@@ -138,11 +207,16 @@ export function NavigationRow({
         disabled && { opacity: 0.5 },
       ]}
     >
-      {icon && <Ionicons aria-hidden name={icon} color={c.accent} size={20} />}
+      {icon && !compact && <RowIcon name={icon} />}
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-        <Text numberOfLines={2} style={s.cardTitle}>
-          {title}
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          {icon && compact && (
+            <Ionicons aria-hidden name={icon} size={16} color={c.accent} />
+          )}
+          <Text numberOfLines={2} style={[s.cardTitle, { flexShrink: 1 }]}>
+            {title}
+          </Text>
+        </View>
         {typeof subtitle === "string" ? (
           <Text style={s.small}>{subtitle}</Text>
         ) : (
@@ -164,12 +238,14 @@ export function NavigationRow({
 }
 
 export function Disclosure({
+  icon,
   title,
   summary,
   children,
   defaultExpanded = false,
 }: {
   title: string;
+  icon?: IconName;
   summary?: string;
   children: React.ReactNode;
   defaultExpanded?: boolean;
@@ -189,6 +265,7 @@ export function Disclosure({
           pressed && { backgroundColor: c.pale },
         ]}
       >
+        {icon && <RowIcon name={icon} />}
         <View style={{ flex: 1, gap: 3 }}>
           <Text style={s.cardTitle}>{title}</Text>
           {summary && <Text style={s.small}>{summary}</Text>}
@@ -207,6 +284,7 @@ export function Disclosure({
 
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   const { scheme, c, s } = useUi();
+  const [focused, setFocused] = useState(false);
   return (
     <View style={{ gap: 8 }}>
       <Text style={s.label}>{label}</Text>
@@ -216,16 +294,27 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
         selectionColor={c.selection}
         keyboardAppearance={scheme}
         {...props}
+        onFocus={(event) => {
+          setFocused(true);
+          props.onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setFocused(false);
+          props.onBlur?.(event);
+        }}
         style={[
           s.input,
           props.multiline && { minHeight: 108, textAlignVertical: "top" },
           props.style,
+          focused && { borderColor: c.accent },
+          props.editable === false && { opacity: 0.55 },
         ]}
       />
     </View>
   );
 }
 export function Choice({
+  icon,
   title,
   active,
   disabled = false,
@@ -233,6 +322,7 @@ export function Choice({
 }: {
   title: string;
   active: boolean;
+  icon?: IconName;
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -242,6 +332,7 @@ export function Choice({
       accessibilityRole="button"
       accessibilityState={{ selected: active, disabled }}
       aria-pressed={active}
+      accessibilityLabel={title}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -251,12 +342,21 @@ export function Choice({
       ]}
     >
       <GlassBackdrop
-        radius={22}
+        radius={controlRadius}
         disabled={disabled}
         tint={active ? c.action : undefined}
       />
+      <Ionicons
+        aria-hidden
+        name={icon ?? (active ? "checkmark-circle" : "ellipse-outline")}
+        size={18}
+        color={active ? c.onAction : c.accent}
+      />
       <Text
-        style={{ fontWeight: "600", color: active ? c.onAction : c.accent }}
+        style={[
+          s.buttonText,
+          { flexShrink: 1, color: active ? c.onAction : c.accent },
+        ]}
       >
         {title}
       </Text>
@@ -360,29 +460,40 @@ function createUiStyles(c: ThemeColors) {
       backgroundColor: c.surface,
       borderWidth: 1,
       borderColor: c.inputBorder,
-      borderRadius: 16,
+      borderRadius: controlRadius,
       padding: 15,
       fontSize: 16,
       color: c.ink,
       minHeight: 52,
     },
     button: {
+      maxWidth: "100%",
       minHeight: 48,
       justifyContent: "center",
       padding: 16,
-      borderRadius: 24,
+      borderRadius: controlRadius,
       alignItems: "center",
     },
-    buttonText: { color: c.onAction, fontSize: 14, fontWeight: "600" },
+    buttonText: {
+      textAlign: "center",
+      color: c.onAction,
+      fontSize: 14,
+      fontWeight: "600",
+    },
     pressed: { transform: [{ scale: 0.98 }] },
     choice: {
-      borderRadius: 22,
+      maxWidth: "100%",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      borderRadius: controlRadius,
       justifyContent: "center",
       paddingVertical: 12,
       paddingHorizontal: 15,
       minHeight: 44,
     },
     contextAction: {
+      maxWidth: "100%",
       alignSelf: "flex-start",
       minHeight: 48,
       flexDirection: "row",
@@ -390,12 +501,12 @@ function createUiStyles(c: ThemeColors) {
       gap: 6,
       paddingHorizontal: 14,
       paddingVertical: 8,
-      borderRadius: 24,
+      borderRadius: controlRadius,
     },
     list: {
       borderWidth: 1,
       borderColor: c.line,
-      borderRadius: 24,
+      borderRadius: controlRadius,
       backgroundColor: c.surface,
       overflow: "hidden",
     },
@@ -421,6 +532,14 @@ function createUiStyles(c: ThemeColors) {
       borderColor: c.line,
       gap: 9,
     },
+    balanceCard: {
+      backgroundColor: c.balance,
+      padding: 16,
+      borderRadius: 24,
+      gap: 10,
+    },
+    balanceValue: { fontSize: 24, fontWeight: "600", color: c.onBalance },
+    balanceSmall: { fontSize: 12, lineHeight: 18, color: c.onBalanceMuted },
     cardTitle: { fontSize: 17, fontWeight: "600", color: c.ink },
     line: {
       height: StyleSheet.hairlineWidth,
@@ -436,19 +555,13 @@ function createUiStyles(c: ThemeColors) {
     error: {
       backgroundColor: c.errorSurface,
       padding: 15,
-      borderRadius: 11,
+      borderRadius: controlRadius,
+      fontSize: 15,
       color: c.errorText,
       lineHeight: 22,
     },
     tag: { fontSize: 10, fontWeight: "700", letterSpacing: 1, color: c.accent },
     empty: { alignItems: "center", padding: 22, gap: 12 },
-    link: {
-      fontSize: 13,
-      fontWeight: "600",
-      color: c.accent,
-      paddingVertical: 12,
-      minHeight: 44,
-    },
     history: {
       paddingVertical: 14,
       borderBottomWidth: 1,

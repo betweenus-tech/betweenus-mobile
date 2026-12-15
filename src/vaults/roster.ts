@@ -25,8 +25,8 @@ export function setVaultRoster(
   memberIds: string[],
 ): Ledger {
   const vault = ledger.vaults.find((item) => item.id === vaultId);
-  if (!vault || vault.archived)
-    throw new Error("Reactivate this vault before changing its roster.");
+  if (!vault || vault.archived || vault.ended)
+    throw new Error("Reactivate this space before changing its roster.");
   const selected = validateMemberIds(
     memberIds,
     (ledger.people || []).map((person) => person.id),

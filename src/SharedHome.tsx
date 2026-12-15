@@ -1,33 +1,32 @@
+import { alphabetical } from "./people/order";
 import { StackPage } from "./navigation/StackPage";
 import { usePageStack } from "./navigation/PageStack";
 import CurrencySettings, { CurrencyField } from "./currency/CurrencySettings";
 import {
   AmountEstimate,
+  BalanceColumns,
+  BalanceLines,
   BalanceTotals,
   incompleteLabel,
-  totalAmount,
 } from "./currency/Amounts";
-import { createValuation, type Currency } from "./currency/model";
+import { balanceText, createValuation, type Currency } from "./currency/model";
 import { useAccountCurrency } from "./currency/useAccountCurrency";
-import { palettes, type ThemeColors } from "./appearance/colors";
-import { useAppearance } from "./appearance/AppearanceProvider";
 import GeneralSettings from "./settings/GeneralSettings";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
-  KeyboardAvoidingView,
-  Platform,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
-import { amountToMinor, Balance, Debt, DEMO, money, request } from "./api";
-import AuthGate from "./AuthGate";
-import MobileShell, { Tab } from "./navigation/MobileShell";
+import { amountToMinor, Balance, Debt, money, request } from "./api";
+
+import MobileShell, {
+  type FloatingAddAction,
+  Tab,
+} from "./navigation/MobileShell";
 import AccountVaults from "./vaults/AccountVaults";
 import PersonEditor from "./people/PersonEditor";
 import { SavedPeopleList, SavedPersonDetails } from "./people/PeopleViews";
@@ -43,11 +42,14 @@ import {
 } from "./navigation/accountPeople";
 import {
   Button,
+  Field,
   Choice,
   ContextAction,
   Disclosure,
   NavigationRow,
+  PageButton,
   useUi,
+  countLabel,
 } from "./offline/ui";
 const labels = {
   pending: "Awaiting confirmation",
@@ -55,36 +57,18 @@ const labels = {
   disputed: "Needs resolution",
 };
 type Filter = "all" | "pending" | "accepted" | "disputed";
-export default function Home({ onExit }: { onExit?: () => void }) {
-  if (DEMO) return <DebtHome onExit={onExit} />;
-  return (
-    <AuthGate onExit={onExit}>
-      {(token, signOut, identity) => (
-        <DebtHome
-          key={identity}
-          accessToken={token}
-          ownerIdentity={identity}
-          signOut={signOut}
-          onExit={onExit}
-        />
-      )}
-    </AuthGate>
-  );
-}
-
-function DebtHome({
-  accessToken = "",
-  ownerIdentity = "",
+export default function SharedHome({
+  accessToken: token,
+  ownerIdentity: owner,
   signOut,
-  onExit,
+  onBack,
 }: {
-  accessToken?: string;
-  ownerIdentity?: string;
-  signOut?: () => Promise<void>;
-  onExit?: () => void;
+  accessToken: string;
+  ownerIdentity: string;
+  signOut: () => Promise<void>;
+  onBack: () => void;
 }) {
-  const { scheme, colors } = useAppearance();
-  const s = sByScheme[scheme];
+  const { s, c: colors } = useUi();
   const active = useRef(true);
   useEffect(() => {
     active.current = true;
@@ -92,11 +76,8 @@ function DebtHome({
       active.current = false;
     };
   }, []);
-  const [persona, setPersona] = useState<"lender" | "borrower">("lender");
-  const token = DEMO ? `demo-${persona}` : accessToken;
   const requestIdentity = useRef(token);
   requestIdentity.current = token;
-  const owner = DEMO ? `demo-${persona}` : ownerIdentity;
   const accountCurrency = useAccountCurrency(owner, token);
   const valuation = useMemo(
     () => createValuation(accountCurrency.settings),
@@ -143,7 +124,7 @@ function DebtHome({
   const [loaded, setLoaded] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [tab, setTab] = useState<Tab>("home");
-  const [vaultMemberPageActive, setVaultMemberPageActive] = useState(false);
+  const [vaultAddAction, setVaultAddAction] = useState<FloatingAddAction>();
   const [vaultRootRevision, setVaultRootRevision] = useState(0);
   const [vaultCreateRevision, setVaultCreateRevision] = useState(0);
   const [details, setDetails] = useState<{
@@ -296,12 +277,6 @@ function DebtHome({
     setDebts([]);
     setBalances([]);
     setLoaded(false);
-    if (DEMO) {
-      setDetails({ home: null, people: null });
-      setPerson(null);
-      setRequestOrigin(null);
-      setTab("home");
-    }
     setCreating(false);
     setEmail("");
     setAmount("");
@@ -382,7 +357,6 @@ function DebtHome({
         setBusy(false);
     }
   }
-  const { s: ui } = useUi();
   const originalBalances = balances.filter(
     (balance) =>
       balance.currency !== valuation.currency &&
@@ -395,6 +369,16 @@ function DebtHome({
         (balance.receivableMinor !== 0 || balance.payableMinor !== 0),
     ) ?? [];
   const total = valuation.balances(balances);
+  const net = loaded && !total.unknown.netMinor ? total.netMinor : null;
+  const netTitle =
+    net === null
+      ? "Net estimate"
+      : net === 0n
+        ? "No net balance"
+        : net < 0n
+          ? "Net amount to pay back"
+          : "Net amount to receive";
+  const netAmount = balanceText(netTitle, net, total.currency);
   const pending = debts.filter((d) => d.status === "pending").length;
   const groups = accountPeople(debts, me?.id);
   const selected =
@@ -410,7 +394,9 @@ function DebtHome({
     setError("");
   }
   function selectTab(next: Tab) {
-    if (creating) return;
+    setCreating(false);
+    setPersonEditor(false);
+    setDisputeId(null);
     setVaultCreateRevision(0);
     if (next === "vaults") setVaultRootRevision((value) => value + 1);
     if (next === "people") {
@@ -433,12 +419,12 @@ function DebtHome({
   const formStack = usePageStack();
   function back() {
     if (formStack.hasPage()) return false;
-    if (tab === "vaults" && vaultMemberPageActive) return false;
     if (tab !== "home") {
       navigate("home");
       return true;
     }
-    return false;
+    onBack();
+    return true;
   }
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
@@ -446,22 +432,7 @@ function DebtHome({
       back,
     );
     return () => subscription.remove();
-  }, [tab, detail, person, allRequests, savedId, vaultMemberPageActive]);
-  function button(
-    title: string,
-    action: () => void,
-    secondary = false,
-    disabled = busy,
-  ) {
-    return (
-      <Button
-        title={title}
-        onPress={action}
-        secondary={secondary}
-        disabled={disabled}
-      />
-    );
-  }
+  }, [tab, detail, person, allRequests, savedId]);
   function startCreate(borrowerEmail = "") {
     setDraftCurrency(valuation.currency);
     setEmail(borrowerEmail);
@@ -472,11 +443,7 @@ function DebtHome({
   }
   function filters(valueSelected: Filter, change: (value: Filter) => void) {
     return (
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={s.filters}
-      >
+      <View style={[s.row, { gap: 8 }]}>
         {(["all", "pending", "accepted", "disputed"] as Filter[]).map(
           (value) => (
             <Choice
@@ -494,7 +461,7 @@ function DebtHome({
             />
           ),
         )}
-      </ScrollView>
+      </View>
     );
   }
   function rows(items: Debt[]) {
@@ -503,20 +470,34 @@ function DebtHome({
         <Text style={s.body}>No matching requests yet.</Text>
       ) : null;
     return (
-      <View style={ui.list}>
+      <View style={s.list}>
         {items.map((debt, index) => {
           const lent = debt.lenderId === me?.id;
           const counterparty = lent ? debt.borrowerEmail : debt.lenderEmail;
           const original = money(debt.amountMinor, debt.currency);
           return (
             <React.Fragment key={debt.id}>
-              {index > 0 && <View style={ui.line} />}
+              {index > 0 && <View style={s.line} />}
               <NavigationRow
+                icon="receipt-outline"
                 title={debt.description}
                 subtitle={`${counterparty} · ${lent ? "Owes you" : "You owe"} · ${labels[debt.status]}`}
                 trailing={
                   <>
-                    <Text style={[s.label, { textAlign: "right" }]}>
+                    <Text
+                      style={[
+                        s.label,
+                        {
+                          textAlign: "right",
+                          color:
+                            debt.status !== "accepted"
+                              ? colors.ink
+                              : lent
+                                ? colors.accent
+                                : colors.payable,
+                        },
+                      ]}
+                    >
                       {original}
                     </Text>
                     <AmountEstimate
@@ -542,14 +523,9 @@ function DebtHome({
   }
   function originalAmounts(items: Balance[]) {
     return items.map((balance) => (
-      <View key={balance.currency} style={ui.history}>
+      <View key={balance.currency} style={s.history}>
         <Text style={s.label}>{balance.currency}</Text>
-        <Text style={s.body}>
-          Owed to you · {money(balance.receivableMinor, balance.currency)}
-        </Text>
-        <Text style={s.body}>
-          You owe · {money(balance.payableMinor, balance.currency)}
-        </Text>
+        <BalanceLines balance={balance} currency={balance.currency} />
       </View>
     ));
   }
@@ -562,8 +538,27 @@ function DebtHome({
           </Text>
         )}
         <View style={s.balanceCard}>
-          <Text style={s.balanceSmall}>{labels[debt.status]}</Text>
-          <Text style={s.balanceAmount}>
+          <View style={s.row}>
+            <Text style={s.balanceSmall}>{labels[debt.status]}</Text>
+            {debt.status === "accepted" && (
+              <Text style={s.balanceSmall}>
+                {debt.lenderId === me?.id ? "Owed to you" : "You owe"}
+              </Text>
+            )}
+          </View>
+          <Text
+            style={[
+              s.amount,
+              {
+                color:
+                  debt.status !== "accepted"
+                    ? colors.onBalance
+                    : debt.lenderId === me?.id
+                      ? colors.onBalanceReceivable
+                      : colors.onBalancePayable,
+              },
+            ]}
+          >
             {money(debt.amountMinor, debt.currency)}
           </Text>
           <Text style={s.balanceSmall}>{debt.description}</Text>
@@ -573,8 +568,8 @@ function DebtHome({
           currency={debt.currency}
           valuation={valuation}
         />
-        <View style={ui.list}>
-          <View style={ui.disclosureBody}>
+        <View style={s.list}>
+          <View style={s.disclosureBody}>
             <Text style={s.body}>Lent by {debt.lenderEmail}</Text>
             <Text style={s.body}>Borrowed by {debt.borrowerEmail}</Text>
           </View>
@@ -585,7 +580,11 @@ function DebtHome({
               <Text style={s.body}>
                 Confirm to include this request in both balances.
               </Text>
-              {button("Confirm debt", () => void respond("accept"))}
+              <Button
+                title="Confirm debt"
+                disabled={busy}
+                onPress={() => void respond("accept")}
+              />
               <ContextAction
                 title="Report a problem"
                 disabled={busy}
@@ -606,17 +605,14 @@ function DebtHome({
                 }}
               >
                 <Text style={s.body}>{debt.description}</Text>
-                <TextInput
-                  placeholderTextColor={colors.placeholder}
-                  selectionColor={colors.selection}
-                  keyboardAppearance={scheme}
-                  accessibilityLabel="Dispute reason"
+                <Field
+                  editable={!busy}
+                  label="Dispute reason"
                   value={reason}
                   onChangeText={setReason}
                   multiline
                   maxLength={1000}
                   placeholder="What needs correcting?"
-                  style={s.input}
                 />
                 {!!error && (
                   <Text accessibilityRole="alert" style={s.error}>
@@ -624,6 +620,7 @@ function DebtHome({
                   </Text>
                 )}
                 <Button
+                  large
                   title="Flag for resolution"
                   onPress={() => void respond("dispute")}
                   disabled={busy}
@@ -633,11 +630,12 @@ function DebtHome({
           )}
         <Disclosure
           key={`history-${debt.id}`}
+          icon="time-outline"
           title="Shared history"
-          summary={`${debt.history.length} entries`}
+          summary={countLabel(debt.history.length, "entry", "entries")}
         >
           {debt.history.map((event, index) => (
-            <View key={event.id ?? index} style={ui.history}>
+            <View key={event.id ?? index} style={s.history}>
               <Text style={s.cardTitle}>
                 {{
                   created: "Debt recorded",
@@ -667,21 +665,43 @@ function DebtHome({
       <MobileShell
         tab={tab}
         onTabChange={selectTab}
-        tabsDisabled={vaultMemberPageActive}
-        onAddDebt={tab === "home" && !detail ? () => startCreate() : undefined}
-        addDebtDisabled={busy || !me}
+        addAction={
+          tab === "vaults"
+            ? vaultAddAction
+            : tab === "home" && !detail
+              ? {
+                  label: "Add debt",
+                  onPress: () => startCreate(),
+                  disabled: busy || !me,
+                }
+              : undefined
+        }
       >
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-        >
+        <View style={{ flex: 1 }}>
+          <View
+            style={{
+              width: "100%",
+              maxWidth: 760,
+              alignSelf: "center",
+              paddingHorizontal: 20,
+            }}
+          >
+            <View style={s.row}>
+              <PageButton
+                label="Back to my ledger"
+                onPress={onBack}
+                disabled={busy}
+              />
+              <Text style={s.label}>My ledger</Text>
+            </View>
+          </View>
           <ScrollView
             ref={listRef}
             key={tab}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
               s.page,
-              tab === "home" && { paddingBottom: 88 },
+              (tab === "home" || tab === "vaults") && { paddingBottom: 88 },
             ]}
             refreshControl={
               tab === "home" || tab === "people" ? (
@@ -713,37 +733,43 @@ function DebtHome({
             {tab === "home" ? (
               <>
                 <Text accessibilityRole="header" style={s.title}>
-                  Home
+                  Shared requests
                 </Text>
                 <View style={s.balanceCard}>
                   <Text style={s.balanceSmall}>
                     Confirmed shared balance · {valuation.currency}
                   </Text>
-                  <Text style={s.balanceAmount}>
-                    {loaded ? totalAmount(total, "netMinor") : "—"}
+                  <Text
+                    accessibilityLabel={netAmount.label}
+                    testID="shared-net"
+                    style={[
+                      s.amount,
+                      {
+                        color: !net
+                          ? colors.onBalance
+                          : net < 0n
+                            ? colors.onBalancePayable
+                            : colors.onBalanceReceivable,
+                      },
+                    ]}
+                  >
+                    {netAmount.value}
                   </Text>
-                  <Text style={s.balanceSmall}>
-                    {total.unknown.netMinor
-                      ? "Net estimate unavailable"
-                      : total.netMinor < 0n
-                        ? "Net amount to pay back"
-                        : "Net amount to receive"}
+                  <Text aria-hidden style={s.balanceSmall}>
+                    {net === null ? "Net estimate unavailable" : netTitle}
                   </Text>
-                  <View style={s.divider} />
-                  <View style={ui.row}>
-                    <View style={{ flexGrow: 1 }}>
-                      <Text style={s.balanceSmall}>Owed to you</Text>
-                      <Text style={s.balanceValue}>
-                        {loaded ? totalAmount(total, "receivableMinor") : "—"}
-                      </Text>
-                    </View>
-                    <View style={{ flexGrow: 1 }}>
-                      <Text style={s.balanceSmall}>You owe</Text>
-                      <Text style={s.balanceValue}>
-                        {loaded ? totalAmount(total, "payableMinor") : "—"}
-                      </Text>
-                    </View>
-                  </View>
+                  <View
+                    style={{
+                      height: 1,
+                      backgroundColor: colors.balanceLine,
+                      marginVertical: 6,
+                    }}
+                  />
+                  <BalanceColumns
+                    totals={total}
+                    ready={loaded}
+                    testIDPrefix="shared"
+                  />
                   <Text style={s.balanceSmall}>
                     {total.missingCurrencies.length
                       ? incompleteLabel(total.missingCurrencies)
@@ -756,21 +782,25 @@ function DebtHome({
                   </Text>
                 )}
                 {originalBalances.length > 0 && (
-                  <Disclosure title="Shared balances by currency">
+                  <Disclosure
+                    icon="cash-outline"
+                    title="Shared balances by currency"
+                  >
                     {originalAmounts(originalBalances)}
                   </Disclosure>
                 )}
                 <View style={s.rowBetween}>
                   <Text
                     accessibilityRole="header"
-                    style={[s.sectionTitle, { flexShrink: 1 }]}
+                    style={[s.section, { flexShrink: 1 }]}
                   >
                     Recent requests
                   </Text>
                 </View>
                 {pending > 0 && (
-                  <View style={ui.list}>
+                  <View style={s.list}>
                     <NavigationRow
+                      icon="time-outline"
                       title={`${pending} pending`}
                       subtitle="Requests awaiting confirmation"
                       onPress={() => showRequests("pending")}
@@ -783,15 +813,12 @@ function DebtHome({
                   icon="arrow-forward"
                   onPress={() => showRequests()}
                 />
-                <View style={s.rowBetween}>
-                  <Text
-                    accessibilityRole="header"
-                    style={[s.sectionTitle, { flexShrink: 1 }]}
-                  >
-                    Private vault balances
+                <View style={{ gap: 8 }}>
+                  <Text accessibilityRole="header" style={s.section}>
+                    Private space balances
                   </Text>
                   <ContextAction
-                    title="Create vault"
+                    title="Create space"
                     icon="add"
                     onPress={() => {
                       setVaultCreateRevision((value) => value + 1);
@@ -807,7 +834,7 @@ function DebtHome({
                   ) : (
                     <BalanceTotals
                       totals={valuation.balances(vaultBalances)}
-                      accessibilityPrefix="Private vault"
+                      testIDPrefix="private-space"
                     />
                   )}
                   {!!vaultBalanceError && (
@@ -847,18 +874,18 @@ function DebtHome({
                     color={colors.accent}
                   />
                 )}
-                <Text style={s.sectionTitle}>Existing debt counterparties</Text>
+                <Text style={s.section}>Existing debt counterparties</Text>
                 {!!peopleError && (
                   <>
                     <Text accessibilityRole="alert" style={s.error}>
                       {peopleError}
                     </Text>
-                    {button(
-                      "Retry saved people",
-                      () => void loadSavedPeople(),
-                      true,
-                      false,
-                    )}
+                    <Button
+                      title="Reload people"
+                      secondary
+                      disabled={peopleLoading}
+                      onPress={() => void loadSavedPeople()}
+                    />
                   </>
                 )}
                 <ContextAction
@@ -869,8 +896,8 @@ function DebtHome({
                 />
                 {filters(filter, setFilter)}
 
-                <View style={ui.list}>
-                  {[...groups.values()]
+                <View style={s.list}>
+                  {alphabetical([...groups.values()], (group) => group.email)
                     .filter((group) => filtered(group.debts).length > 0)
                     .map((group, index) => {
                       const awaiting = group.debts.filter(
@@ -881,8 +908,9 @@ function DebtHome({
                       ).length;
                       return (
                         <React.Fragment key={group.key}>
-                          {index > 0 && <View style={ui.line} />}
+                          {index > 0 && <View style={s.line} />}
                           <NavigationRow
+                            icon="person-outline"
                             title={group.email}
                             subtitle={`${group.debts.length} ${group.debts.length === 1 ? "request" : "requests"}${awaiting ? ` · ${awaiting} pending` : ""}${disputed ? ` · ${disputed} need resolution` : ""}`}
                             accessibilityLabel={`Open person ${group.email}`}
@@ -921,46 +949,14 @@ function DebtHome({
                   onRetry={() => void accountCurrency.reload()}
                 />
                 <GeneralSettings
-                  account={
-                    DEMO
-                      ? "Local demo"
-                      : me?.email || "Connecting your account…"
-                  }
-                  storage={
-                    DEMO
-                      ? "Demo records may disappear when the local API restarts."
-                      : "Shared requests are stored with your account. Device-only records stay on this device."
-                  }
+                  account={me?.email || "Connecting your account…"}
+                  storage="Requests and shared records are saved to your account."
                 >
-                  {DEMO && (
-                    <View style={s.card}>
-                      <Text style={s.label}>LOCAL DEMO · VIEW AS</Text>
-                      {(["lender", "borrower"] as const).map((p) => (
-                        <Choice
-                          key={p}
-                          active={persona === p}
-                          onPress={() => setPersona(p)}
-                          title={`${p === "lender" ? "Alex · lender" : "John · borrower"}${persona === p ? " ✓" : ""}`}
-                        />
-                      ))}
-                    </View>
-                  )}
-                  {(onExit || (!DEMO && signOut)) && (
-                    <View style={ui.list}>
-                      {onExit && (
-                        <NavigationRow title="Switch mode" onPress={onExit} />
-                      )}
-                      {!DEMO && signOut && (
-                        <>
-                          {onExit && <View style={ui.line} />}
-                          <NavigationRow
-                            title="Sign out"
-                            onPress={() => void signOut()}
-                          />
-                        </>
-                      )}
-                    </View>
-                  )}
+                  <Button
+                    secondary
+                    title="Sign out"
+                    onPress={() => void signOut()}
+                  />
                 </GeneralSettings>
               </>
             )}
@@ -974,7 +970,7 @@ function DebtHome({
                 mainCurrency={valuation.currency}
                 people={savedPeople}
                 onPersonCreated={recordCreatedPerson}
-                onMemberPageActive={setVaultMemberPageActive}
+                onAddActionChange={setVaultAddAction}
                 rootRevision={vaultRootRevision}
                 createRevision={vaultCreateRevision}
                 onCancelHomeCreate={() => setVaultCreateRevision(0)}
@@ -1054,7 +1050,7 @@ function DebtHome({
               </StackPage>
             )}
           </ScrollView>
-        </KeyboardAvoidingView>
+        </View>
       </MobileShell>
       <PersonEditor
         key={owner}
@@ -1069,26 +1065,24 @@ function DebtHome({
       />
       <StackPage
         visible={creating}
-        title="Add a shared debt"
+        iosSheet={tab === "home" && !allRequests && !detail}
+        title="Send a debt request"
         busy={busy}
         onBack={() => setCreating(false)}
       >
         <Text style={s.body}>
           The borrower must confirm before this debt counts toward balances.
         </Text>
-        <Text style={s.label}>Borrower email</Text>
-        <TextInput
-          placeholderTextColor={colors.placeholder}
-          selectionColor={colors.selection}
-          keyboardAppearance={scheme}
-          accessibilityLabel="Borrower email"
+
+        <Field
+          editable={!busy}
+          label="Borrower email"
           value={email}
           onChangeText={setEmail}
           autoCapitalize="none"
           keyboardType="email-address"
           maxLength={254}
           placeholder="friend@example.com"
-          style={s.input}
         />
         <CurrencyField
           label="Debt currency"
@@ -1096,29 +1090,23 @@ function DebtHome({
           onChange={setDraftCurrency}
           disabled={busy}
         />
-        <Text style={s.label}>Amount · {draftCurrency}</Text>
-        <TextInput
-          placeholderTextColor={colors.placeholder}
-          selectionColor={colors.selection}
-          keyboardAppearance={scheme}
+        <Field
+          label={"Amount · " + draftCurrency}
+          editable={!busy}
           accessibilityLabel={`Amount in ${draftCurrency}`}
           value={amount}
           onChangeText={setAmount}
           keyboardType="decimal-pad"
           placeholder="0"
-          style={s.input}
         />
-        <Text style={s.label}>Description</Text>
-        <TextInput
-          placeholderTextColor={colors.placeholder}
-          selectionColor={colors.selection}
-          keyboardAppearance={scheme}
-          accessibilityLabel="Description"
+
+        <Field
+          editable={!busy}
+          label="Description"
           value={note}
           onChangeText={setNote}
           maxLength={500}
           placeholder="Dinner, a trip, a little help…"
-          style={s.input}
         />
         <Text style={s.small}>
           No email or push notification is sent in this pilot.
@@ -1128,88 +1116,13 @@ function DebtHome({
             {error}
           </Text>
         )}
-        {button("Send for confirmation", () => void create())}
+        <Button
+          large
+          title="Send for confirmation"
+          disabled={busy}
+          onPress={() => void create()}
+        />
       </StackPage>
     </>
   );
 }
-function createStyles(colors: ThemeColors) {
-  return StyleSheet.create({
-    page: {
-      width: "100%",
-      maxWidth: 760,
-      alignSelf: "center",
-      padding: 20,
-      paddingBottom: 32,
-      gap: 16,
-    },
-    title: {
-      fontSize: 29,
-      lineHeight: 35,
-      fontWeight: "600",
-      letterSpacing: -1,
-      color: colors.ink,
-    },
-    sectionTitle: { fontSize: 20, fontWeight: "600", color: colors.ink },
-    cardTitle: { fontSize: 15, fontWeight: "600", color: colors.ink },
-    body: { fontSize: 15, lineHeight: 22, color: colors.muted },
-    small: { fontSize: 12, lineHeight: 18, color: colors.muted },
-    label: { fontSize: 13, fontWeight: "600", color: colors.ink },
-    card: {
-      padding: 17,
-      borderRadius: 24,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.line,
-      gap: 12,
-    },
-    rowBetween: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      gap: 10,
-    },
-    balanceCard: {
-      backgroundColor: colors.balance,
-      padding: 16,
-      borderRadius: 24,
-      gap: 7,
-    },
-    balanceAmount: { fontSize: 32, fontWeight: "600", color: colors.onBalance },
-    balanceValue: { fontSize: 23, fontWeight: "600", color: colors.onBalance },
-    balanceSmall: {
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.onBalanceMuted,
-    },
-    divider: {
-      height: 1,
-      backgroundColor: colors.balanceLine,
-      marginVertical: 6,
-    },
-    filters: { gap: 8 },
-    input: {
-      minHeight: 51,
-      borderWidth: 1,
-      borderColor: colors.inputBorder,
-      borderRadius: 16,
-      backgroundColor: colors.surface,
-      padding: 15,
-      color: colors.ink,
-      fontSize: 16,
-    },
-    error: {
-      backgroundColor: colors.errorSurface,
-      color: colors.errorText,
-      fontSize: 14,
-      lineHeight: 21,
-      padding: 14,
-      borderRadius: 10,
-    },
-  });
-}
-
-const sByScheme = {
-  light: createStyles(palettes.light),
-  dark: createStyles(palettes.dark),
-};

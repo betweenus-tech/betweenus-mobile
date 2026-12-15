@@ -1,9 +1,20 @@
+import { participantLabels } from "./participantLabels";
+import { WizardProgress } from "../navigation/WizardProgress";
+import { alphabetical, byPersonName } from "../people/order";
+import { controlRadius } from "../appearance/shape";
 import { StackPage } from "../navigation/StackPage";
 import { money, type Currency } from "../currency/model";
 import { palettes } from "../appearance/colors";
 import type { AppColorScheme } from "../appearance/preference";
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import EventDateField from "../offline/EventDateField";
 import {
@@ -29,13 +40,18 @@ import {
 
 export type EventWizardProps = {
   visible: boolean;
+  expense?: boolean;
+  suggestedDate?: string;
   vaultTitle: string;
   currency: Currency;
   rosterIds: string[];
   people: SavedPerson[];
   contactDirectoryStatus?: ContactDirectoryStatus;
   onClose: () => void;
-  onSave: (submission: EventSubmission) => Promise<boolean>;
+  onSave: (
+    submission: EventSubmission,
+    percentages?: Record<string, string>,
+  ) => Promise<boolean>;
   onCreatePerson: (input: PersonInput) => Promise<SavedPerson | null>;
   busy?: boolean;
   error?: string;
@@ -71,6 +87,7 @@ function Selection({
       onPress={onPress}
       style={({ pressed }) => [
         styles.selection,
+        role === "checkbox" && styles.groupedSelection,
         (checked || pressed) && styles.selected,
         disabled && { opacity: 0.55 },
       ]}
@@ -104,6 +121,8 @@ export function EventWizard(props: EventWizardProps) {
 export default EventWizard;
 
 function WizardSession({
+  expense = false,
+  suggestedDate,
   vaultTitle,
   currency,
   rosterIds,
@@ -121,6 +140,7 @@ function WizardSession({
   const styles = stylesByScheme[scheme];
   const [draft, setDraft] = useState<EventDraft>(() => ({
     ...newEventDraft(),
+    ...(suggestedDate ? { date: suggestedDate } : {}),
     selectedPersonIds: [...new Set(rosterIds)]
       .filter((id) => people.some((person) => person.id === id))
       .slice(0, 99),
@@ -258,7 +278,17 @@ function WizardSession({
     setPending(true);
     setMessage("");
     try {
-      const saved = await onSave(submission);
+      const saved = await onSave(
+        submission,
+        draft.splitMode === "percentage"
+          ? Object.fromEntries(
+              submission.participantIds.map((id) => [
+                id,
+                draft.percentages![id].trim(),
+              ]),
+            )
+          : undefined,
+      );
       if (!active.current) return;
       if (saved) onClose();
       else setMessage("Could not save the event. Try again.");
@@ -270,43 +300,21 @@ function WizardSession({
     }
   }
 
-  const personLabel = (id: string) =>
-    id === "self" ? "You" : (byId.get(id)?.name ?? "Participant");
-  const duplicates = new Map<string, SavedPerson[]>();
-  for (const person of candidates) {
-    const matches = duplicates.get(person.name);
-    if (matches) matches.push(person);
-    else duplicates.set(person.name, [person]);
-  }
-  const personDetail = (id: string) => {
-    const person = byId.get(id);
-    if (!person) return undefined;
-    const matches = duplicates.get(person.name);
-    if (
-      (matches && matches.length > 1) ||
-      person.name.normalize("NFKC").trim().toLocaleLowerCase() === "you"
-    ) {
-      return [
-        person.email || person.phone,
-        `Saved person ${candidates.findIndex((candidate) => candidate.id === id) + 1}`,
-      ]
-        .filter(Boolean)
-        .join(" · ");
-    }
-    return undefined;
-  };
+  const labels = participantLabels(candidates);
+  const personLabel = (id: string) => labels.get(id) ?? "Participant";
   function personRows(group: SavedPerson[]) {
     return (
       <View style={s.list}>
-        {group.map((person) => (
-          <Selection
-            key={person.id}
-            label={person.name}
-            detail={personDetail(person.id)}
-            checked={selected.has(person.id)}
-            disabled={locked || (!selected.has(person.id) && count >= 100)}
-            onPress={() => togglePerson(person.id)}
-          />
+        {byPersonName(group).map((person, index) => (
+          <React.Fragment key={person.id}>
+            {index > 0 && <View style={s.line} />}
+            <Selection
+              label={personLabel(person.id)}
+              checked={selected.has(person.id)}
+              disabled={locked || (!selected.has(person.id) && count >= 100)}
+              onPress={() => togglePerson(person.id)}
+            />
+          </React.Fragment>
         ))}
       </View>
     );
@@ -322,14 +330,20 @@ function WizardSession({
     if (!locked && !mutation.current) onClose();
   }
 
+  const sheet = expense && Platform.OS === "ios";
+  const visibleSteps = sheet
+    ? [step]
+    : steps.map((_, index) => index).slice(0, step + 1);
   return (
     <>
-      {steps.slice(0, step + 1).map((stepTitle, pageStep) => (
+      {visibleSteps.map((pageStep) => (
         <StackPage
-          key={stepTitle}
+          key={sheet ? "expense" : steps[pageStep]}
+          iosSheet={sheet}
+          scrollKey={sheet ? pageStep : undefined}
           busy={locked}
-          title="New event"
-          onBack={back}
+          title={expense ? "Add expense" : "New event"}
+          onBack={sheet ? close : back}
           footer={
             <View style={styles.footer}>
               {pageStep === 2 &&
@@ -351,9 +365,9 @@ function WizardSession({
                 )}
               <View style={[s.row, { justifyContent: "space-between" }]}>
                 <ContextAction
-                  title="Cancel"
+                  title={sheet && pageStep > 0 ? "Back" : "Cancel"}
                   disabled={locked}
-                  onPress={close}
+                  onPress={sheet && pageStep > 0 ? back : close}
                 />
                 {pageStep < 2 ? (
                   <Button
@@ -367,12 +381,15 @@ function WizardSession({
                   />
                 ) : (
                   <Button
+                    large
                     title={
                       locked
-                        ? "Saving event…"
+                        ? "Saving…"
                         : retrying
                           ? "Retry event save"
-                          : "Save event"
+                          : expense
+                            ? "Save expense"
+                            : "Save event"
                     }
                     disabled={locked || !submission}
                     onPress={() => void save()}
@@ -382,39 +399,22 @@ function WizardSession({
             </View>
           }
         >
-          <View style={styles.header}>
-            <Text style={s.body}>
-              {vaultTitle} · Step {pageStep + 1} of {steps.length}
-            </Text>
-            <View
-              style={styles.progress}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            >
-              {steps.map((label, index) => (
-                <View
-                  key={label}
-                  style={[
-                    styles.segment,
-                    index <= pageStep && styles.completed,
-                  ]}
-                />
-              ))}
-            </View>
-            <Text style={s.section} accessibilityRole="header">
-              {stepTitle}
-            </Text>
-          </View>
+          <WizardProgress
+            steps={steps}
+            currentIndex={pageStep}
+            context={vaultTitle}
+          />
           {pageStep === 0 && (
             <>
               <Field
-                label="Event title"
+                label={expense ? "Expense name" : "Event title"}
                 value={draft.title}
                 onChangeText={(title) => update({ title })}
                 maxLength={100}
                 editable={!locked}
               />
               <EventDateField
+                label={expense ? "Expense date" : "Event date"}
                 value={draft.date}
                 onChange={(date) => update({ date })}
                 onEditingChange={setEditingDate}
@@ -467,7 +467,8 @@ function WizardSession({
               </Text>
               {!!members.length && (
                 <Disclosure
-                  title="Vault members"
+                  icon="people-outline"
+                  title="Space members"
                   summary={`${members.filter((person) => selected.has(person.id)).length} selected`}
                   defaultExpanded
                 >
@@ -502,30 +503,24 @@ function WizardSession({
                     participant.
                   </Text>
                 )}
-                <Selection
-                  role="radio"
-                  label="You"
-                  detail={
-                    draft.includeMe ? undefined : "Paying outside the split"
-                  }
-                  checked={draft.payerId === "self"}
-                  disabled={locked}
-                  onPress={() => update({ payerId: "self" })}
-                />
-                {draft.selectedPersonIds.map((id) => {
-                  const person = byId.get(id);
-                  return person ? (
-                    <Selection
-                      role="radio"
-                      key={id}
-                      label={person.name}
-                      detail={personDetail(person.id)}
-                      checked={draft.payerId === id}
-                      disabled={locked}
-                      onPress={() => update({ payerId: id })}
-                    />
-                  ) : null;
-                })}
+                {alphabetical(
+                  ["self", ...draft.selectedPersonIds],
+                  personLabel,
+                ).map((id) => (
+                  <Selection
+                    role="radio"
+                    key={id}
+                    label={personLabel(id)}
+                    detail={
+                      id === "self" && !draft.includeMe
+                        ? "Paying outside the split"
+                        : undefined
+                    }
+                    checked={draft.payerId === id}
+                    disabled={locked}
+                    onPress={() => update({ payerId: id })}
+                  />
+                ))}
               </View>
             </>
           )}
@@ -557,55 +552,88 @@ function WizardSession({
                 />
                 <Selection
                   role="radio"
-                  label="Manual"
-                  checked={draft.splitMode === "manual"}
+                  label={expense ? "Proportional" : "Manual"}
+                  checked={
+                    draft.splitMode === (expense ? "percentage" : "manual")
+                  }
                   disabled={locked}
-                  onPress={() => update({ splitMode: "manual" })}
+                  onPress={() =>
+                    update({ splitMode: expense ? "percentage" : "manual" })
+                  }
                 />
               </View>
               <View style={styles.group}>
                 {draft.splitMode === "equal"
-                  ? preview.allocations.map(({ participantId, shareMinor }) => (
+                  ? alphabetical(preview.allocations, (row) =>
+                      personLabel(row.participantId),
+                    ).map(({ participantId, shareMinor }) => (
                       <View key={participantId} style={styles.allocation}>
                         <View style={styles.personText}>
                           <Text style={s.label}>
                             {personLabel(participantId)}
                           </Text>
-                          {!!personDetail(participantId) && (
-                            <Text style={s.small}>
-                              {personDetail(participantId)}
-                            </Text>
-                          )}
                         </View>
                         <Text style={s.label}>{amountLabel(shareMinor)}</Text>
                       </View>
                     ))
-                  : preview.participantIds.map((id) => (
-                      <Field
-                        key={id}
-                        label={`${personLabel(id)} share (${currency})${personDetail(id) ? ` · ${personDetail(id)}` : ""}`}
-                        value={
-                          Object.prototype.hasOwnProperty.call(
-                            draft.manualAmounts,
-                            id,
-                          )
-                            ? draft.manualAmounts[id]
-                            : ""
-                        }
-                        onChangeText={(value) =>
-                          update({
-                            manualAmounts: {
-                              ...draft.manualAmounts,
-                              [id]: value,
-                            },
-                          })
-                        }
-                        placeholder="0.00"
-                        keyboardType="decimal-pad"
-                        inputMode="decimal"
-                        editable={!locked}
-                      />
-                    ))}
+                  : draft.splitMode === "percentage"
+                    ? alphabetical(preview.participantIds, personLabel).map(
+                        (id) => (
+                          <View key={id}>
+                            <Field
+                              label={`${personLabel(id)} share (%)`}
+                              value={draft.percentages?.[id] ?? ""}
+                              onChangeText={(value) =>
+                                update({
+                                  percentages: {
+                                    ...draft.percentages,
+                                    [id]: value,
+                                  },
+                                })
+                              }
+                              keyboardType="decimal-pad"
+                              editable={!locked}
+                            />
+                            {preview.valid && (
+                              <Text style={s.small}>
+                                {amountLabel(
+                                  preview.allocations.find(
+                                    (row) => row.participantId === id,
+                                  )!.shareMinor,
+                                )}
+                              </Text>
+                            )}
+                          </View>
+                        ),
+                      )
+                    : alphabetical(preview.participantIds, personLabel).map(
+                        (id) => (
+                          <Field
+                            key={id}
+                            label={`${personLabel(id)} share (${currency})`}
+                            value={
+                              Object.prototype.hasOwnProperty.call(
+                                draft.manualAmounts,
+                                id,
+                              )
+                                ? draft.manualAmounts[id]
+                                : ""
+                            }
+                            onChangeText={(value) =>
+                              update({
+                                manualAmounts: {
+                                  ...draft.manualAmounts,
+                                  [id]: value,
+                                },
+                              })
+                            }
+                            placeholder="0.00"
+                            keyboardType="decimal-pad"
+                            inputMode="decimal"
+                            editable={!locked}
+                          />
+                        ),
+                      )}
               </View>
               {!!reviewError && (
                 <Text accessibilityRole="alert" style={s.error}>
@@ -619,22 +647,24 @@ function WizardSession({
               {(pageStep === 2 && error) || message}
             </Text>
           )}
+          {pageStep === 1 && (
+            <PersonEditor
+              visible={addingPerson}
+              onClose={() => {
+                setAddingPerson(false);
+                setMessage("");
+              }}
+              people={candidates}
+              onUseSavedPerson={useSavedPerson}
+              contactDirectoryStatus={contactDirectoryStatus}
+              onSave={createPerson}
+              busy={locked}
+              error={error || message}
+              note="Saving this person adds them to Saved People and selects them for this event."
+            />
+          )}
         </StackPage>
       ))}
-      <PersonEditor
-        visible={addingPerson}
-        onClose={() => {
-          setAddingPerson(false);
-          setMessage("");
-        }}
-        people={candidates}
-        onUseSavedPerson={useSavedPerson}
-        contactDirectoryStatus={contactDirectoryStatus}
-        onSave={createPerson}
-        busy={locked}
-        error={error || message}
-        note="Saving this person adds them to Saved People and selects them for this event."
-      />
     </>
   );
 }
@@ -643,27 +673,23 @@ function createStyles(scheme: AppColorScheme) {
   const c = palettes[scheme];
   const s = uiStyles[scheme];
   return StyleSheet.create({
-    header: { gap: 8 },
-    progress: { flexDirection: "row", gap: 6 },
-    segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: c.line },
-    completed: { backgroundColor: c.accent },
     group: { gap: 8 },
     footer: { gap: 8 },
     selection: {
+      borderRadius: controlRadius,
       ...s.rowBetween,
       minHeight: 48,
       paddingHorizontal: 12,
       paddingVertical: 10,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: c.line,
       backgroundColor: c.surface,
     },
+    groupedSelection: { borderRadius: 0 },
     selected: { backgroundColor: c.pale },
     personText: { flex: 1, minWidth: 0 },
     summary: {
       padding: 14,
       gap: 5,
-      borderRadius: 12,
+      borderRadius: controlRadius,
       backgroundColor: c.highlight,
     },
     allocation: {

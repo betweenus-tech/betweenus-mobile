@@ -27,10 +27,27 @@ export type Balance = {
   payableMinor: number;
   netMinor: number;
 };
-export const DEMO = process.env.EXPO_PUBLIC_DEMO_MODE === "true";
-export const API_URL = (
-  process.env.EXPO_PUBLIC_API_URL || "http://localhost:3001"
-).replace(/\/$/, "");
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(
+  /\/$/,
+  "",
+);
+export function validApiUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return (
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      (url.protocol === "https:" ||
+        (url.protocol === "http:" &&
+          ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)))
+    );
+  } catch {
+    return false;
+  }
+}
+export const apiConfigured = validApiUrl(API_URL);
 export class ApiRequestError extends Error {
   constructor(
     message: string,
@@ -46,6 +63,8 @@ export async function request<T>(
   body?: unknown,
   method = body === undefined ? "GET" : "POST",
 ): Promise<T> {
+  if (!apiConfigured || !token)
+    throw new Error("A configured API and sign-in are required.");
   const response = await fetch(`${API_URL}/v1${path}`, {
     method,
     headers: {

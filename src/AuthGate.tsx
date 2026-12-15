@@ -1,6 +1,6 @@
-import { Button } from "./offline/ui";
-import { palettes, type ThemeColors } from "./appearance/colors";
-import { useAppearance } from "./appearance/AppearanceProvider";
+import { WizardProgress } from "./navigation/WizardProgress";
+import BrandMark from "./BrandMark";
+import { Button, Field, useUi } from "./offline/ui";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -8,10 +8,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -20,17 +18,15 @@ import { supabase, sessionStorage, SESSION_KEY } from "./auth";
 import { requestEmailCode, verifyEmailCode } from "./auth-flow";
 export default function AuthGate({
   children,
-  onExit,
 }: {
-  onExit?: () => void;
   children: (
     token: string,
     signOut: () => Promise<void>,
     identity: string,
+    email: string,
   ) => React.ReactNode;
 }) {
-  const { scheme, colors } = useAppearance();
-  const styles = stylesByScheme[scheme];
+  const { s, c: colors } = useUi();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
@@ -53,6 +49,11 @@ export default function AuthGate({
       authEventReceived = true;
       if (active && !signingOut.current) {
         setSession(next);
+        if (_event === "SIGNED_OUT") {
+          setCode("");
+          setSent(false);
+          setEmail("");
+        }
         setLoading(false);
       }
     });
@@ -125,14 +126,19 @@ export default function AuthGate({
         await verifyEmailCode(supabase!.auth, email, code);
         const { data, error } = await supabase!.auth.getSession();
         if (error) throw error;
-        if (current === generation.current && data.session) {
+        if (!data.session)
+          throw new Error("Verification failed. Request another code.");
+        if (current === generation.current) {
           signingOut.current = false;
           setSession(data.session);
           supabase!.auth.startAutoRefresh();
         }
       } else {
         await requestEmailCode(supabase!.auth, email);
-        if (current === generation.current) setSent(true);
+        if (current === generation.current) {
+          setCode("");
+          setSent(true);
+        }
       }
     } catch (e) {
       if (current === generation.current) setError((e as Error).message);
@@ -141,21 +147,18 @@ export default function AuthGate({
     }
   }
   if (!loading && session)
-    return <>{children(session.access_token, signOut, session.user.id)}</>;
+    return (
+      <>
+        {children(
+          session.access_token,
+          signOut,
+          session.user.id,
+          session.user.email ?? "",
+        )}
+      </>
+    );
   return (
-    <SafeAreaView style={styles.page}>
-      {onExit && (
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back to mode selection"
-            onPress={onExit}
-            style={styles.returnButton}
-          >
-            <Text style={styles.returnText}>‹ Mode selection</Text>
-          </Pressable>
-        </View>
-      )}
+    <SafeAreaView style={s.safe}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -171,73 +174,83 @@ export default function AuthGate({
             />
           ) : (
             <View style={styles.card}>
-              <Text style={styles.brand}>Account mode</Text>
-              <Text accessibilityRole="header" style={styles.title}>
-                {supabase
-                  ? sent
-                    ? "Verify your email"
-                    : "Sign in to BetweenUs"
-                  : "Sign-in needs configuration"}
-              </Text>
-              <Text style={styles.text}>
-                {supabase
-                  ? sent
-                    ? "Enter the code sent to your email."
-                    : "We’ll email you a sign-in code."
-                  : "Set the public Supabase project URL and publishable key, then rebuild the app. Account sign-in is unavailable until this project is connected."}
+              <View style={s.row}>
+                <BrandMark size={42} />
+                <Text style={s.brand}>BetweenUs</Text>
+              </View>
+              {supabase ? (
+                <WizardProgress
+                  steps={["Enter your email", "Check your email"]}
+                  currentIndex={sent ? 1 : 0}
+                />
+              ) : (
+                <Text accessibilityRole="header" style={s.title}>
+                  Sign-in unavailable
+                </Text>
+              )}
+              <Text style={s.body}>
+                {!supabase
+                  ? "This build needs an API address and email sign-in configuration."
+                  : sent
+                    ? "Enter the code we sent to " + email.trim() + "."
+                    : "Enter your email to create an account or sign in."}
               </Text>
               {supabase && (
                 <>
-                  <TextInput
-                    placeholderTextColor={colors.placeholder}
-                    selectionColor={colors.selection}
-                    keyboardAppearance={scheme}
-                    accessibilityLabel="Email address"
-                    style={styles.input}
-                    value={email}
-                    editable={!sent && !busy}
-                    onChangeText={setEmail}
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    placeholder="you@example.com"
-                  />
+                  {!sent && (
+                    <Field
+                      label="Email address"
+                      value={email}
+                      editable={!busy}
+                      autoComplete="email"
+                      autoCorrect={false}
+                      returnKeyType="send"
+                      onSubmitEditing={() => {
+                        if (!busy) void submit(false);
+                      }}
+                      onChangeText={(value) => {
+                        setEmail(value);
+                        setError("");
+                      }}
+                      autoCapitalize="none"
+                      keyboardType="email-address"
+                      placeholder="you@example.com"
+                    />
+                  )}
                   {sent && (
-                    <>
-                      <TextInput
-                        placeholderTextColor={colors.placeholder}
-                        selectionColor={colors.selection}
-                        keyboardAppearance={scheme}
-                        accessibilityLabel="Email code"
-                        style={styles.input}
-                        value={code}
-                        onChangeText={setCode}
-                        keyboardType="number-pad"
-                        autoComplete="one-time-code"
-                        placeholder="Email code"
-                        maxLength={10}
-                      />
-                    </>
+                    <Field
+                      label="Email code"
+                      autoFocus
+                      editable={!busy}
+                      value={code}
+                      onChangeText={(value) => {
+                        setCode(value);
+                        setError("");
+                      }}
+                      keyboardType="number-pad"
+                      autoComplete="one-time-code"
+                      maxLength={10}
+                    />
                   )}
                   <Button
+                    large
                     title={
-                      busy
-                        ? "Please wait…"
-                        : sent
-                          ? "Verify & sign in"
-                          : "Email me a code"
+                      busy ? "Please wait…" : sent ? "Approve" : "Send code"
                     }
                     disabled={busy}
                     onPress={() => void submit(sent)}
                   />
                   {sent && (
-                    <>
-                      <Pressable
+                    <View style={{ gap: 8 }}>
+                      <Button
+                        secondary
+                        title="Resend code"
                         disabled={busy}
                         onPress={() => void submit(false)}
-                      >
-                        <Text style={styles.link}>Resend code</Text>
-                      </Pressable>
-                      <Pressable
+                      />
+                      <Button
+                        secondary
+                        title="Use another email"
                         disabled={busy}
                         onPress={() => {
                           generation.current++;
@@ -245,15 +258,13 @@ export default function AuthGate({
                           setCode("");
                           setError("");
                         }}
-                      >
-                        <Text style={styles.link}>Use another email</Text>
-                      </Pressable>
-                    </>
+                      />
+                    </View>
                   )}
                 </>
               )}
               {!!error && (
-                <Text accessibilityRole="alert" style={styles.error}>
+                <Text accessibilityRole="alert" style={s.error}>
                   {error}
                 </Text>
               )}
@@ -264,52 +275,7 @@ export default function AuthGate({
     </SafeAreaView>
   );
 }
-function createStyles(colors: ThemeColors) {
-  return StyleSheet.create({
-    page: {
-      flex: 1,
-      backgroundColor: colors.paper,
-    },
-    header: { paddingHorizontal: 12, paddingVertical: 4 },
-    returnButton: {
-      minHeight: 44,
-      minWidth: 44,
-      alignSelf: "flex-start",
-      justifyContent: "center",
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-    },
-    returnText: {
-      color: colors.accent,
-      fontSize: 14,
-      lineHeight: 24,
-      fontWeight: "600",
-    },
-    content: { flexGrow: 1, justifyContent: "center", padding: 24 },
-    card: { width: "100%", maxWidth: 440, alignSelf: "center", gap: 20 },
-    brand: { fontSize: 25, fontWeight: "700", color: colors.ink },
-    title: {
-      fontSize: 35,
-      fontWeight: "600",
-      color: colors.ink,
-      letterSpacing: -1,
-    },
-    text: { fontSize: 14, lineHeight: 22, color: colors.muted },
-    input: {
-      padding: 16,
-      borderWidth: 1,
-      borderColor: colors.inputBorder,
-      borderRadius: 16,
-      fontSize: 16,
-      backgroundColor: colors.surface,
-      color: colors.ink,
-    },
-    link: { color: colors.accent, textAlign: "center", padding: 4 },
-    error: { color: colors.errorText, lineHeight: 22 },
-  });
-}
-
-const stylesByScheme = {
-  light: createStyles(palettes.light),
-  dark: createStyles(palettes.dark),
-};
+const styles = StyleSheet.create({
+  content: { flexGrow: 1, justifyContent: "center", padding: 24 },
+  card: { width: "100%", maxWidth: 440, alignSelf: "center", gap: 18 },
+});
