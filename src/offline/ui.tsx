@@ -13,6 +13,15 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+
+export function countLabel(
+  count: number,
+  singular: string,
+  plural = singular + "s",
+) {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 export function Button({
   title,
   accessibilityLabel,
@@ -64,6 +73,43 @@ export function Button({
   );
 }
 type IconName = keyof typeof Ionicons.glyphMap;
+
+export function PageButton({
+  label,
+  close = false,
+  disabled = false,
+  onPress,
+}: {
+  label: string;
+  close?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const { c, s } = useUi();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        s.backButton,
+        pressed && s.pressed,
+        disabled && { opacity: 0.5 },
+      ]}
+    >
+      <GlassBackdrop radius={22} disabled={disabled} />
+      <Ionicons
+        aria-hidden
+        name={close ? "close" : "chevron-back"}
+        size={24}
+        color={c.ink}
+        allowFontScaling={false}
+      />
+    </Pressable>
+  );
+}
 
 export function RowIcon({ name }: { name: IconName }) {
   const { c } = useUi();
@@ -238,6 +284,7 @@ export function Disclosure({
 
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   const { scheme, c, s } = useUi();
+  const [focused, setFocused] = useState(false);
   return (
     <View style={{ gap: 8 }}>
       <Text style={s.label}>{label}</Text>
@@ -247,10 +294,20 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
         selectionColor={c.selection}
         keyboardAppearance={scheme}
         {...props}
+        onFocus={(event) => {
+          setFocused(true);
+          props.onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setFocused(false);
+          props.onBlur?.(event);
+        }}
         style={[
           s.input,
           props.multiline && { minHeight: 108, textAlignVertical: "top" },
           props.style,
+          focused && { borderColor: c.accent },
+          props.editable === false && { opacity: 0.55 },
         ]}
       />
     </View>
@@ -275,6 +332,7 @@ export function Choice({
       accessibilityRole="button"
       accessibilityState={{ selected: active, disabled }}
       aria-pressed={active}
+      accessibilityLabel={title}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -288,16 +346,17 @@ export function Choice({
         disabled={disabled}
         tint={active ? c.action : undefined}
       />
-      {icon && (
-        <Ionicons
-          aria-hidden
-          name={icon}
-          size={18}
-          color={active ? c.onAction : c.accent}
-        />
-      )}
+      <Ionicons
+        aria-hidden
+        name={icon ?? (active ? "checkmark-circle" : "ellipse-outline")}
+        size={18}
+        color={active ? c.onAction : c.accent}
+      />
       <Text
-        style={{ fontWeight: "600", color: active ? c.onAction : c.accent }}
+        style={[
+          s.buttonText,
+          { flexShrink: 1, color: active ? c.onAction : c.accent },
+        ]}
       >
         {title}
       </Text>
@@ -408,15 +467,22 @@ function createUiStyles(c: ThemeColors) {
       minHeight: 52,
     },
     button: {
+      maxWidth: "100%",
       minHeight: 48,
       justifyContent: "center",
       padding: 16,
       borderRadius: controlRadius,
       alignItems: "center",
     },
-    buttonText: { color: c.onAction, fontSize: 14, fontWeight: "600" },
+    buttonText: {
+      textAlign: "center",
+      color: c.onAction,
+      fontSize: 14,
+      fontWeight: "600",
+    },
     pressed: { transform: [{ scale: 0.98 }] },
     choice: {
+      maxWidth: "100%",
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
@@ -427,6 +493,7 @@ function createUiStyles(c: ThemeColors) {
       minHeight: 44,
     },
     contextAction: {
+      maxWidth: "100%",
       alignSelf: "flex-start",
       minHeight: 48,
       flexDirection: "row",
@@ -465,6 +532,14 @@ function createUiStyles(c: ThemeColors) {
       borderColor: c.line,
       gap: 9,
     },
+    balanceCard: {
+      backgroundColor: c.balance,
+      padding: 16,
+      borderRadius: 24,
+      gap: 10,
+    },
+    balanceValue: { fontSize: 24, fontWeight: "600", color: c.onBalance },
+    balanceSmall: { fontSize: 12, lineHeight: 18, color: c.onBalanceMuted },
     cardTitle: { fontSize: 17, fontWeight: "600", color: c.ink },
     line: {
       height: StyleSheet.hairlineWidth,
@@ -480,19 +555,13 @@ function createUiStyles(c: ThemeColors) {
     error: {
       backgroundColor: c.errorSurface,
       padding: 15,
-      borderRadius: 11,
+      borderRadius: controlRadius,
+      fontSize: 15,
       color: c.errorText,
       lineHeight: 22,
     },
     tag: { fontSize: 10, fontWeight: "700", letterSpacing: 1, color: c.accent },
     empty: { alignItems: "center", padding: 22, gap: 12 },
-    link: {
-      fontSize: 13,
-      fontWeight: "600",
-      color: c.accent,
-      paddingVertical: 12,
-      minHeight: 44,
-    },
     history: {
       paddingVertical: 14,
       borderBottomWidth: 1,

@@ -5,16 +5,19 @@ import SpaceTypePicker, { offlineSpaceTypes } from "../vaults/SpaceTypePicker";
 import { StackPage } from "../navigation/StackPage";
 import { usePageStack } from "../navigation/PageStack";
 import CurrencySettings, { CurrencyField } from "../currency/CurrencySettings";
-import { AmountEstimate, BalanceTotals } from "../currency/Amounts";
+import {
+  AmountEstimate,
+  BalanceLines,
+  BalanceTotals,
+} from "../currency/Amounts";
 import {
   amountInput,
   createValuation,
-  defaultSettings,
   exponent,
   LEGACY_CURRENCY,
   type Currency,
 } from "../currency/model";
-import { recordBalanceRows, setLocalVaultCurrency } from "./model";
+import { recordBalanceRows } from "./model";
 import GeneralSettings from "../settings/GeneralSettings";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -31,35 +34,29 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { randomUUID } from "expo-crypto";
+import { useAccountCurrency } from "../currency/useAccountCurrency";
+import { accountLedger, type LedgerCommand } from "../ledger-api";
 import { Ionicons } from "@expo/vector-icons";
 import MobileShell, { Tab } from "../navigation/MobileShell";
 import { localPeople, backPath, DetailPath } from "../navigation/people";
 import { amountToMinor, money } from "../api";
 import {
-  addPayment,
-  deleteArchivedVault,
   emptyLedger,
   eventBalances,
-  setVaultArchived,
   unpaidVaultSharesMinor,
   vaultBalanceRows,
-  eventPayment,
   eventRemaining,
-  eventUndo,
   historyFor,
-  id,
   Ledger,
   LocalRecord,
   Payment,
   remaining,
   eventShares,
   text,
-  undoPayment,
-  updateEvent,
   validDate,
 } from "./model";
-import { createLedgerStore } from "./storage";
+
 import EventDateField from "./EventDateField";
 import {
   Button,
@@ -70,17 +67,16 @@ import {
   NavigationRow,
   RowIcon,
   useUi,
+  countLabel,
 } from "./ui";
 import SharedExpenseDetails from "./SharedExpenseDetails";
-import OfflineOverview from "./OfflineOverview";
+import LedgerOverview from "./LedgerOverview";
 import MemberPicker from "../vaults/MemberPicker";
-import { setVaultRoster, validateMemberIds } from "../vaults/roster";
+import { validateMemberIds } from "../vaults/roster";
 import SavedPersonForm from "../people/SavedPersonForm";
 import PersonEditor from "../people/PersonEditor";
 import { savedPersonRecords } from "../people/records";
 import {
-  deleteLocalPerson,
-  editLocalPerson,
   hasUnpaidPersonObligation,
   unpaidPersonDeletionMessage,
 } from "../people/localMutations";
@@ -91,20 +87,36 @@ import {
   type PersonInput,
 } from "../people/model";
 import EventWizard from "../events/EventWizard";
-import { createLocalEvent } from "../events/local";
+
 import type { EventSubmission } from "../events/draft";
 import { localCalendarDate, suggestedEventDate, weekdays } from "./eventDate";
 type Form = "record" | "vault" | "roster" | "payment" | "vaultCurrency" | null;
 const today = localCalendarDate;
 const spaceSteps = ["Type", "Details", "Members"] as const;
-export default function OfflineHome({ onExit }: { onExit: () => void }) {
+export default function LedgerHome({
+  token,
+  email,
+  identity,
+  signOut,
+  openRequests,
+}: {
+  token: string;
+  email: string;
+  identity: string;
+  signOut: () => Promise<void>;
+  openRequests: () => void;
+}) {
   const { c, s, scheme } = useUi();
   const listRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const store = useMemo(() => createLedgerStore(AsyncStorage), []);
+  const loadSequence = useRef(0);
+  const revision = useRef(0);
+  const latestToken = useRef(token);
+  latestToken.current = token;
+  const currency = useAccountCurrency(identity, token);
   const active = useRef(true);
   const saving = useRef(false);
   const [ledger, setLedger] = useState<Ledger>(emptyLedger);
-  const currencySettings = ledger.currencySettings ?? defaultSettings();
+  const currencySettings = currency.settings;
   const valuation = useMemo(
     () => createValuation(currencySettings),
     [currencySettings],
@@ -196,7 +208,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     hasUnpaidPersonObligation(ledger, selectedSavedPerson.id);
 
   function cancelConfirmation() {
-    if (busy || saving.current) return;
+    if (!ready || busy || saving.current) return;
     setConfirmation(null);
     setError("");
   }
@@ -232,21 +244,18 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     return {
       title: `Delete ${vault.title}?`,
       message:
-        "This permanently deletes the space and all its expenses, events, debts and repayment history from this device. This cannot be undone.",
+        "This permanently deletes the space and all its expenses, events, debts and repayment history from your account. This cannot be undone.",
       action: "Delete permanently",
     };
   }
   function confirmSpaceAction(action: "archive" | "deleteSpace") {
     if (action === "archive") return changeArchiveState(true);
     if (!vault) return;
-    void save(
-      (current) => deleteArchivedVault(current, vault.id),
-      () => {
-        setConfirmation(null);
-        setVaultId(null);
-        if (tab === "vaults") setArchived(true);
-      },
-    );
+    void save({ type: "deleteSpace", id: vault.id }, () => {
+      setConfirmation(null);
+      setVaultId(null);
+      if (tab === "vaults") setArchived(true);
+    });
   }
   function requestSpaceAction(action: "archive" | "deleteSpace") {
     const prompt = spacePrompt(action);
@@ -270,39 +279,37 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
   }
   function changeArchiveState(archived: boolean) {
     if (!vault) return;
-    void save(
-      (current) => setVaultArchived(current, vault.id, archived),
-      () => setConfirmation(null),
+    void save({ type: "archive", id: vault.id, archived }, () =>
+      setConfirmation(null),
     );
   }
 
   async function submitPersonDeletion() {
     if (!selectedSavedPerson) return;
     const personId = selectedSavedPerson.id;
-    await save(
-      (current) => deleteLocalPerson(current, personId),
-      () => {
-        setConfirmation(null);
-        setPaths((current) => ({ ...current, people: {} }));
-      },
-    );
+    await save({ type: "deletePerson", id: personId }, () => {
+      setConfirmation(null);
+      setPaths((current) => ({ ...current, people: {} }));
+    });
   }
   async function load() {
+    const sequence = ++loadSequence.current;
     setBusy(true);
     setError("");
     try {
-      const saved = await store.load();
-      if (active.current) {
-        setLedger(saved);
+      const saved = await accountLedger(latestToken.current);
+      if (active.current && sequence === loadSequence.current) {
+        revision.current = saved.revision;
+        setLedger(saved.ledger);
         setReady(true);
       }
     } catch {
-      if (active.current)
+      if (active.current && sequence === loadSequence.current)
         setError(
-          "Local records could not be opened. They have not been replaced. Retry, or return to mode selection.",
+          "Could not load your account records. Check your connection and try again.",
         );
     } finally {
-      if (active.current) setBusy(false);
+      if (active.current && sequence === loadSequence.current) setBusy(false);
     }
   }
   useEffect(() => {
@@ -310,25 +317,30 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     void load();
     return () => {
       active.current = false;
+      loadSequence.current++;
     };
   }, []);
-  async function save(change: (current: Ledger) => Ledger, after?: () => void) {
-    if (busy || saving.current) return;
+  async function save(command: LedgerCommand, after?: (saved: Ledger) => void) {
+    if (!ready || busy || saving.current) return;
     saving.current = true;
     setBusy(true);
     setError("");
     try {
-      const saved = await store.commit(change);
+      const saved = await accountLedger(latestToken.current, {
+        revision: revision.current,
+        command,
+      });
       if (active.current) {
-        setLedger(saved);
-        after?.();
+        revision.current = saved.revision;
+        setLedger(saved.ledger);
+        after?.(saved.ledger);
       }
     } catch (e) {
       if (active.current && !form && !backPath(path))
         listRef.current?.scrollTo({ y: 0, animated: true });
       if (active.current)
         setError(
-          `Not saved: ${(e as Error).message} Your last saved records are unchanged. Retry after checking device storage.`,
+          `${(e as Error).message} If you’re unsure whether this saved, close the form and reload Home before retrying.`,
         );
     } finally {
       saving.current = false;
@@ -404,41 +416,23 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
       );
   }
   async function addPerson(input: PersonInput) {
-    const fields = personFields(input);
-    const person: SavedPerson = {
-      id: id(),
-      createdAt: new Date().toISOString(),
-      ...fields,
-    };
+    const id = randomUUID();
     let success = false;
-    await save(
-      (current) => ({
-        ...current,
-        people: [...(current.people || []), person],
-      }),
-      () => {
-        success = true;
-        finishPersonEditor(person.id);
-      },
-    );
+    await save({ type: "addPerson", id, details: personFields(input) }, () => {
+      success = true;
+      finishPersonEditor(id);
+    });
     return success;
   }
   async function createWizardPerson(
     input: PersonInput,
   ): Promise<SavedPerson | null> {
-    const person: SavedPerson = {
-      id: id(),
-      createdAt: new Date().toISOString(),
-      ...personFields(input),
-    };
+    const id = randomUUID();
     let result: SavedPerson | null = null;
     await save(
-      (current) => ({
-        ...current,
-        people: [...(current.people || []), person],
-      }),
-      () => {
-        result = person;
+      { type: "addPerson", id, details: personFields(input) },
+      (saved) => {
+        result = saved.people?.find((p) => p.id === id) ?? null;
       },
     );
     return result;
@@ -449,31 +443,14 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
   ) {
     if (!wizardTarget) return false;
     const target = wizardTarget;
-    let eventId: string | undefined;
+    const eventId = randomUUID();
     let success = false;
     await save(
-      (current) => {
-        const container = current.vaults.find(
-          (item) => item.id === target.vaultId,
-        );
-        if (!container || container.archived || container.ended)
-          throw new Error("Reactivate this space before adding an event.");
-        if ((container.currency ?? LEGACY_CURRENCY) !== input.currency)
-          throw new Error("Event currency must match the space currency.");
-        const next = createLocalEvent(input, current.people || []);
-        if (container.kind === "debt")
-          throw new Error("Events belong in an event space.");
-        if (container.kind === "temporary" && percentages)
-          next.percentages = percentages;
-        eventId = next.id;
-        return {
-          ...current,
-          vaults: current.vaults.map((item) =>
-            item.id === container.id
-              ? { ...item, events: [...item.events, next] }
-              : item,
-          ),
-        };
+      {
+        type: "addEvent",
+        id: target.vaultId,
+        event: { ...input, clientRequestId: eventId },
+        percentages,
       },
       () => {
         success = true;
@@ -500,8 +477,8 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
   async function submit() {
     try {
       if (form === "record") {
-        const newRecord: LocalRecord = {
-          id: id(),
+        const newRecord = {
+          id: randomUUID(),
           name: text(name, "Name", 100),
           ...(vault ? { vaultId: vault.id } : {}),
           ...(recordPersonId ? { personId: recordPersonId } : {}),
@@ -510,109 +487,70 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           currency: draftCurrency,
           date: validDate(date),
           note: note.trim(),
-          payments: [],
         };
         if (newRecord.note.length > 500)
           throw new Error("Keep the note within 500 characters.");
-        await save(
-          (current) => ({
-            ...current,
-            records: [newRecord, ...current.records],
-          }),
-          () => setForm(null),
+        await save({ type: "addRecord", record: newRecord }, () =>
+          setForm(null),
         );
       } else if (form === "vault") {
         const newVault = {
-          id: id(),
+          id: randomUUID(),
           title: text(name, "Space name", 100),
           memberIds: validateMemberIds(
             memberIds,
             savedPeople.map((person) => person.id),
           ),
           kind,
-          ...(kind === "temporary"
-            ? { trip: true as const }
-            : kind === "permanent"
-              ? { weekday }
-              : {}),
+          weekday: kind === "permanent" ? weekday : undefined,
           currency: draftCurrency,
-          archived: false,
-          events: [],
         };
-        await save(
-          (current) => ({ ...current, vaults: [newVault, ...current.vaults] }),
-          () => {
-            setForm(null);
-            setPaths((current) => ({
-              ...current,
-              [tab]: { vaultId: newVault.id },
-            }));
-          },
-        );
+        await save({ type: "addSpace", space: newVault }, () => {
+          setForm(null);
+          setPaths((current) => ({
+            ...current,
+            [tab]: { vaultId: newVault.id },
+          }));
+        });
       } else if (form === "vaultCurrency" && vault) {
         await save(
-          (current) => setLocalVaultCurrency(current, vault.id, draftCurrency),
+          { type: "setCurrency", id: vault.id, currency: draftCurrency },
           () => setForm(null),
         );
       } else if (form === "roster" && vault) {
-        await save(
-          (current) => setVaultRoster(current, vault.id, memberIds),
-          () => setForm(null),
+        await save({ type: "setMembers", id: vault.id, memberIds }, () =>
+          setForm(null),
         );
       } else if (form === "payment") {
         const value = minor(paymentCurrency);
-        if (record) {
-          await save(
-            (current) => ({
-              ...current,
-              records: current.records.map((r) =>
-                r.id === record.id
-                  ? {
-                      ...r,
-                      payments: addPayment(r.amountMinor, r.payments, value),
-                    }
-                  : r,
-              ),
-            }),
-            () => setForm(null),
+        const target = record
+          ? { recordId: record.id }
+          : vault && event && person
+            ? { vaultId: vault.id, eventId: event.id, personId: person.id }
+            : null;
+        if (target)
+          await save({ type: "pay", target, amountMinor: value }, () =>
+            setForm(null),
           );
-        } else if (vault && event && person) {
-          await save(
-            (current) =>
-              updateEvent(current, vault.id, event.id, (e) =>
-                eventPayment(e, person.id, value),
-              ),
-            () => setForm(null),
-          );
-        }
       }
     } catch (e) {
       setError((e as Error).message);
     }
   }
   function undo(paymentId: string, targetPersonId?: string) {
-    if (record)
-      void save((current) => ({
-        ...current,
-        records: current.records.map((r) =>
-          r.id === record.id
-            ? { ...r, payments: undoPayment(r.payments, paymentId) }
-            : r,
-        ),
-      }));
-    else if (vault && event && targetPersonId)
-      void save((current) =>
-        updateEvent(current, vault.id, event.id, (e) =>
-          eventUndo(e, targetPersonId, paymentId),
-        ),
-      );
+    const target = record
+      ? { recordId: record.id }
+      : vault && event && targetPersonId
+        ? { vaultId: vault.id, eventId: event.id, personId: targetPersonId }
+        : null;
+    if (target) void save({ type: "undo", target, paymentId });
   }
   function history(payments: Payment[], targetPersonId?: string) {
     return payments.length ? (
       <View>
         {payments.map((p) => (
           <View key={p.id} style={s.history}>
-            <View style={s.rowBetween}>
+            <View style={[s.row, { justifyContent: "space-between" }]}>
               <Text style={s.label}>
                 {p.amountMinor < 0
                   ? "Correction"
@@ -624,13 +562,12 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
               {p.amountMinor > 0 &&
                 !payments.some((c) => c.reversesId === p.id) &&
                 !(recordVault?.archived || vault?.archived) && (
-                  <Pressable
-                    accessibilityRole="button"
+                  <ContextAction
+                    title="Undo payment"
+                    icon="arrow-undo-outline"
                     disabled={busy}
                     onPress={() => undo(p.id, targetPersonId)}
-                  >
-                    <Text style={s.link}>Undo payment</Text>
-                  </Pressable>
+                  />
                 )}
             </View>
             <Text style={s.small}>
@@ -662,13 +599,24 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         : vault
           ? "Space details"
           : "Personal record";
+  function recordList(rows: LocalRecord[]) {
+    return (
+      <View style={s.list}>
+        {rows.map((r, index) => (
+          <React.Fragment key={r.id}>
+            {index > 0 && <View style={s.line} />}
+            {recordRow(r)}
+          </React.Fragment>
+        ))}
+      </View>
+    );
+  }
   function recordRow(r: LocalRecord) {
     const currency = r.currency ?? LEGACY_CURRENCY;
     const due = remaining(r.amountMinor, r.payments);
     return (
       <NavigationRow
         icon="receipt-outline"
-        key={r.id}
         title={r.name}
         subtitle={
           <>
@@ -685,7 +633,20 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         }
         trailing={
           <>
-            <Text style={[s.label, { textAlign: "right" }]}>
+            <Text
+              style={[
+                s.label,
+                {
+                  textAlign: "right",
+                  color:
+                    due === 0
+                      ? c.ink
+                      : r.direction === "lent"
+                        ? c.accent
+                        : c.payable,
+                },
+              ]}
+            >
               {money(due, currency)}
             </Text>
             <AmountEstimate
@@ -705,25 +666,33 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
   function vaultRow(v: Ledger["vaults"][number]) {
     const currency = v.currency ?? LEGACY_CURRENCY;
     const debts = ledger.records.filter((r) => r.vaultId === v.id);
-    const receivable = v.events.reduce(
-      (sum, e) => sum + BigInt(eventBalances(e).receivableMinor),
-      recordBalanceRows(debts).reduce(
-        (sum, row) => sum + BigInt(row.receivableMinor),
-        0n,
-      ),
-    );
+    const count =
+      v.kind === "debt"
+        ? countLabel(debts.length, "debt")
+        : countLabel(
+            v.events.length,
+            v.kind === "permanent" ? "event" : "expense",
+          );
+    const balance = createValuation({
+      mainCurrency: currency,
+      rates: [],
+    }).balances([...recordBalanceRows(debts), ...vaultBalanceRows([v])]);
     return (
       <NavigationRow
         icon={offlineSpaceTypes.find((type) => type.value === v.kind)!.icon}
         key={v.id}
         title={v.title}
-        subtitle={`${v.kind === "debt" ? `${debts.length} debts` : v.kind === "permanent" ? `${v.events.length} events` : `${v.events.length} expenses`}${v.archived ? " · Archived" : v.ended ? " · Awaiting repayment" : ""}`}
-        trailing={
+        subtitle={
           <>
-            <Text style={[s.label, { textAlign: "right" }]}>
-              {money(receivable, currency)}
+            <Text style={s.small}>
+              {count}
+              {v.archived
+                ? " · Archived"
+                : v.ended
+                  ? " · Awaiting repayment"
+                  : ""}
             </Text>
-            <Text style={s.small}>Owed to you</Text>
+            <BalanceTotals totals={balance} />
           </>
         }
         onPress={() => {
@@ -782,7 +751,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
     <MobileShell
       tab={tab}
       onTabChange={(next) => {
-        if (busy || confirmation) return;
+        if (saving.current || confirmation) return;
         setForm(null);
         setPersonEditor(false);
         setWizardTarget(null);
@@ -803,7 +772,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             }
           : undefined
       }
-      tabsDisabled={busy || !!confirmation}
+      tabsDisabled={saving.current || !!confirmation}
     >
       <ScrollView
         ref={listRef}
@@ -823,8 +792,13 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         {!ready && !busy && (
           <Button title="Retry opening records" onPress={() => void load()} />
         )}
-        {tab === "home" && (
-          <OfflineOverview
+        {tab === "home" && ready && !!currency.unavailable && (
+          <Text accessibilityRole="alert" style={s.error}>
+            {currency.unavailable}
+          </Text>
+        )}
+        {tab === "home" && ready && (
+          <LedgerOverview
             ledger={ledger}
             valuation={valuation}
             ready={ready}
@@ -838,6 +812,30 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
               setRecordId(recordId);
             }}
           />
+        )}
+        {tab === "home" && (
+          <>
+            <View style={s.list}>
+              <NavigationRow
+                icon="swap-horizontal-outline"
+                title="Shared requests"
+                subtitle="Confirmed debts, invitations and shared spaces"
+                disabled={saving.current}
+                onPress={openRequests}
+              />
+            </View>
+            {ready && (
+              <ContextAction
+                title="Reload records"
+                icon="refresh"
+                disabled={busy}
+                onPress={() => {
+                  void load();
+                  void currency.reload();
+                }}
+              />
+            )}
+          </>
         )}
         {tab === "people" && (
           <>
@@ -853,15 +851,16 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                 updatePath(() => ({ savedPersonId }))
               }
             />
-            <View style={s.rowBetween}>
-              <Text style={s.section}>People from past expenses</Text>
-              <Pressable
-                accessibilityRole="button"
+            <View style={[s.row, { justifyContent: "space-between" }]}>
+              <Text accessibilityRole="header" style={s.section}>
+                People from past expenses
+              </Text>
+              <ContextAction
+                icon="add"
+                title="Add debt"
                 disabled={!ready || busy}
                 onPress={() => openForm("record")}
-              >
-                <Text style={s.link}>+ Add debt</Text>
-              </Pressable>
+              />
             </View>
             {people.length > 0 ? (
               <View style={s.list}>
@@ -887,9 +886,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             </Text>
             {deletedPersonRecords.length > 0 && (
               <Disclosure title="Records for deleted people">
-                <View style={s.list}>
-                  {deletedPersonRecords.map((r) => recordRow(r))}
-                </View>
+                {recordList(deletedPersonRecords)}
               </Disclosure>
             )}
           </>
@@ -967,39 +964,20 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           <>
             <CurrencySettings
               settings={currencySettings}
-              unavailable={
-                ready
-                  ? undefined
-                  : "Open local records before changing currency settings."
-              }
-              save={async (next) => {
-                if (busy || saving.current)
-                  throw new Error("A local write is in progress. Retry.");
-                let saved = false;
-                await save(
-                  (current) => ({ ...current, currencySettings: next }),
-                  () => {
-                    saved = true;
-                  },
-                );
-                if (!saved)
-                  throw new Error(
-                    "Currency settings could not be saved. Retry after checking device storage.",
-                  );
-              }}
+              unavailable={currency.unavailable}
+              save={currency.save}
+              onRetry={() => void currency.reload()}
             />
-            <GeneralSettings storage="These records stay on this device without app-level encryption. Clearing app data, uninstalling or losing this device can erase them. On the web, records stay in this browser. Backup and export are unavailable.">
-              <View style={s.list}>
-                <NavigationRow
-                  icon="swap-horizontal-outline"
-                  title="Switch mode"
-                  subtitle="Your offline records stay on this device."
-                  accessibilityLabel="Switch mode"
-                  accessibilityHint="Your offline records stay on this device."
-                  disabled={busy}
-                  onPress={onExit}
-                />
-              </View>
+            <GeneralSettings
+              account={email}
+              storage="Your records are saved to your account. You need an internet connection to load or change them."
+            >
+              <Button
+                secondary
+                title="Sign out"
+                disabled={saving.current}
+                onPress={() => void signOut()}
+              />
             </GeneralSettings>
           </>
         )}
@@ -1016,8 +994,15 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           onClose={close}
           onSave={(details) =>
             save(
-              (current) =>
-                editLocalPerson(current, selectedSavedPerson.id, details),
+              {
+                type: "editPerson",
+                id: selectedSavedPerson.id,
+                details: {
+                  name: details.name,
+                  email: details.email,
+                  phone: details.phone,
+                },
+              },
               () => updatePath(() => ({})),
             )
           }
@@ -1043,13 +1028,64 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             </View>
             <Text style={s.section}>Personal records</Text>
             {linked.records.length ? (
-              <View style={s.list}>
-                {linked.records.map((r) => recordRow(r))}
-              </View>
+              recordList(linked.records)
             ) : (
               <Text style={s.body}>No personal records for this person.</Text>
             )}
           </Disclosure>
+          {/* Present from the visible native page. The ledger root is covered here. */}
+          {confirmation === "delete" && (
+            <Modal
+              transparent
+              animationType="slide"
+              onRequestClose={cancelConfirmation}
+            >
+              <View
+                style={{
+                  flex: 1,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  padding: 24,
+                  backgroundColor: "rgba(0,0,0,0.5)",
+                }}
+              >
+                <View
+                  accessibilityViewIsModal
+                  style={[
+                    s.card,
+                    { width: "100%", maxWidth: 340, padding: 20, gap: 16 },
+                  ]}
+                >
+                  <Text accessibilityRole="header" style={s.section}>
+                    Delete {selectedSavedPerson.name}?
+                  </Text>
+                  {!!error && (
+                    <Text accessibilityRole="alert" style={s.error}>
+                      {error}
+                    </Text>
+                  )}
+                  <View style={{ flexDirection: "row", gap: 12 }}>
+                    <View style={{ flex: 1 }}>
+                      <Button
+                        title="No"
+                        secondary
+                        disabled={busy}
+                        onPress={cancelConfirmation}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Button
+                        title="Yes"
+                        destructive
+                        disabled={busy}
+                        onPress={() => void submitPersonDeletion()}
+                      />
+                    </View>
+                  </View>
+                </View>
+              </View>
+            </Modal>
+          )}
         </SavedPersonForm>
       )}
       {tab === "people" && selectedPerson && (
@@ -1078,14 +1114,12 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             />
           </View>
           <Text style={s.small}>
-            Local name grouping only, not a verified identity.
+            Records with matching names are grouped here.
           </Text>
           <Text style={s.section}>
             Personal records · {selectedPerson.records.length}
           </Text>
-          <View style={s.list}>
-            {selectedPerson.records.map((r) => recordRow(r))}
-          </View>
+          {recordList(selectedPerson.records)}
         </StackPage>
       )}
       {path.personalSpace && (
@@ -1106,9 +1140,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             onPress={() => openForm("record")}
           />
           {personalExpenses.length > 0 ? (
-            <View style={s.list}>
-              {personalExpenses.map((r) => recordRow(r))}
-            </View>
+            recordList(personalExpenses)
           ) : (
             <Text style={s.body}>No personal expenses yet.</Text>
           )}
@@ -1182,9 +1214,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                 )}
               </View>
               {vaultDebts.length > 0 ? (
-                <View style={s.list}>
-                  {vaultDebts.map((r) => recordRow(r))}
-                </View>
+                recordList(vaultDebts)
               ) : (
                 <Text style={s.body}>No debts yet.</Text>
               )}
@@ -1224,7 +1254,12 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                           subtitle={
                             <>
                               <Text style={s.small}>
-                                {item.date} · {item.participants.length} people
+                                {item.date} ·{" "}
+                                {countLabel(
+                                  item.participants.length,
+                                  "person",
+                                  "people",
+                                )}
                               </Text>
                               <Text style={s.small}>
                                 Original expense ·{" "}
@@ -1233,17 +1268,10 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                               <View
                                 style={[s.row, { columnGap: 10, rowGap: 3 }]}
                               >
-                                <Text style={s.label}>
-                                  Owed to you ·{" "}
-                                  {money(
-                                    balance.receivableMinor,
-                                    vaultCurrency,
-                                  )}
-                                </Text>
-                                <Text style={s.label}>
-                                  You owe ·{" "}
-                                  {money(balance.payableMinor, vaultCurrency)}
-                                </Text>
+                                <BalanceLines
+                                  balance={balance}
+                                  currency={vaultCurrency}
+                                />
                               </View>
                             </>
                           }
@@ -1342,14 +1370,10 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
               : event.participants.find((p) => p.id === event.payerId)?.name}
           </Text>
           <View style={[s.card, { backgroundColor: c.pale }]}>
-            <Text style={s.label}>
-              Owed to you ·{" "}
-              {money(eventBalances(event).receivableMinor, vaultCurrency)}
-            </Text>
-            <Text style={s.label}>
-              You owe ·{" "}
-              {money(eventBalances(event).payableMinor, vaultCurrency)}
-            </Text>
+            <BalanceLines
+              balance={eventBalances(event)}
+              currency={vaultCurrency}
+            />
             <Text style={s.small}>
               Original expense · {money(event.totalMinor, vaultCurrency)}
             </Text>
@@ -1360,7 +1384,8 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                 : event.splitMode === "manual"
                   ? "manual"
                   : "equal"}{" "}
-              shares. Your own share{" "}
+              {event.participants.length === 1 ? "share" : "shares"}. Your own
+              share{" "}
               {money(
                 eventShares(event)[
                   event.participants.find((p) => p.isSelf)?.id || ""
@@ -1373,7 +1398,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           <Text style={s.section}>Participants & payments</Text>
           {byPersonName(event.participants).map((p) => (
             <View key={p.id} style={[s.history, { paddingHorizontal: 12 }]}>
-              <View style={s.rowBetween}>
+              <View style={[s.row, { justifyContent: "space-between" }]}>
                 <Text style={s.cardTitle}>
                   {p.name}
                   {!p.isSelf &&
@@ -1413,15 +1438,15 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                     disabled={busy}
                     onPress={() => {
                       if (event.partialPayments === false) {
-                        void save((current) =>
-                          updateEvent(current, vault.id, event.id, (live) =>
-                            eventPayment(
-                              live,
-                              p.id,
-                              eventRemaining(event, p.id),
-                            ),
-                          ),
-                        );
+                        void save({
+                          type: "pay",
+                          target: {
+                            vaultId: vault.id,
+                            eventId: event.id,
+                            personId: p.id,
+                          },
+                          amountMinor: eventRemaining(event, p.id),
+                        });
                         return;
                       }
                       setPersonId(p.id);
@@ -1433,7 +1458,11 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                 <Disclosure
                   icon="time-outline"
                   title={`Payment history · ${p.name}`}
-                  summary={`${historyFor(event, p.id).length} entries`}
+                  summary={countLabel(
+                    historyFor(event, p.id).length,
+                    "entry",
+                    "entries",
+                  )}
                 >
                   {history(historyFor(event, p.id), p.id)}
                 </Disclosure>
@@ -1467,14 +1496,18 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
               {record.direction === "lent" ? "Owed to you" : "You owe"} ·
               Remaining
             </Text>
-            <Text style={s.amount}>
-              {money(
-                remaining(record.amountMinor, record.payments),
-                recordCurrency,
-              )}
+            <Text
+              style={[
+                s.amount,
+                paymentDue > 0 && {
+                  color: record.direction === "lent" ? c.accent : c.payable,
+                },
+              ]}
+            >
+              {money(paymentDue, recordCurrency)}
             </Text>
             <AmountEstimate
-              minor={remaining(record.amountMinor, record.payments)}
+              minor={paymentDue}
               currency={recordCurrency}
               valuation={valuation}
             />
@@ -1496,7 +1529,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           <Disclosure
             icon="time-outline"
             title="Repayment history"
-            summary={`${record.payments.length} entries`}
+            summary={countLabel(record.payments.length, "entry", "entries")}
           >
             {history(record.payments)}
           </Disclosure>
@@ -1541,6 +1574,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           </Text>
         )}
         <Button
+          large
           title={busy ? "Saving members…" : "Save members"}
           disabled={busy}
           onPress={() => void submit()}
@@ -1610,58 +1644,6 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
           </View>
         </Modal>
       )}
-      {confirmation === "delete" && selectedSavedPerson && (
-        <Modal
-          transparent
-          animationType="slide"
-          onRequestClose={cancelConfirmation}
-        >
-          <View
-            style={{
-              flex: 1,
-              justifyContent: "center",
-              alignItems: "center",
-              padding: 24,
-              backgroundColor: "rgba(0,0,0,0.5)",
-            }}
-          >
-            <View
-              accessibilityViewIsModal
-              style={[
-                s.card,
-                { width: "100%", maxWidth: 340, padding: 20, gap: 16 },
-              ]}
-            >
-              <Text accessibilityRole="header" style={s.section}>
-                Delete {selectedSavedPerson.name}?
-              </Text>
-              {!!error && (
-                <Text accessibilityRole="alert" style={s.error}>
-                  {error}
-                </Text>
-              )}
-              <View style={{ flexDirection: "row", gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    title="No"
-                    secondary
-                    disabled={busy}
-                    onPress={cancelConfirmation}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    title="Yes"
-                    destructive
-                    disabled={busy}
-                    onPress={() => void submitPersonDeletion()}
-                  />
-                </View>
-              </View>
-            </View>
-          </View>
-        </Modal>
-      )}
       {form === "vault" &&
         spaceSteps.slice(0, spaceStep + 1).map((step, index) => (
           <StackPage
@@ -1675,6 +1657,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             }}
             footer={
               <Button
+                large
                 title={index === 2 ? (busy ? "Saving…" : "Save space") : "Next"}
                 disabled={busy || (index === 1 && !name.trim())}
                 onPress={() => {
@@ -1696,6 +1679,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             {index === 1 && (
               <>
                 <Field
+                  editable={!busy}
                   label="Space name"
                   defaultValue={name}
                   onChangeText={setName}
@@ -1760,18 +1744,20 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             <View style={s.row}>
               <RowIcon name={vault ? "layers-outline" : "wallet-outline"} />
               <Text style={[s.label, { flexShrink: 1 }]}>
-                {vault?.title ?? "Personal"}
+                {vault ? `${vault.title} · ${draftCurrency}` : "Personal"}
               </Text>
             </View>
             <View style={s.row}>
               <Choice
                 icon="arrow-up-outline"
+                disabled={busy}
                 title="I lent money"
                 active={direction === "lent"}
                 onPress={() => setDirection("lent")}
               />
               <Choice
                 icon="arrow-down-outline"
+                disabled={busy}
                 title="I borrowed money"
                 active={direction === "borrowed"}
                 onPress={() => setDirection("borrowed")}
@@ -1791,13 +1777,16 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
                 setName(person.name);
               }}
             />
-            <CurrencyField
-              label="Debt currency"
-              value={draftCurrency}
-              onChange={setDraftCurrency}
-              disabled={busy || !!vault}
-            />
+            {!vault && (
+              <CurrencyField
+                label="Debt currency"
+                value={draftCurrency}
+                onChange={setDraftCurrency}
+                disabled={busy}
+              />
+            )}
             <Field
+              editable={!busy}
               label={`Amount · ${draftCurrency}`}
               value={amount}
               onChangeText={setAmount}
@@ -1811,6 +1800,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
               disabled={busy}
             />
             <Field
+              editable={!busy}
               label="Note · optional"
               value={note}
               onChangeText={setNote}
@@ -1837,9 +1827,10 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
             </Text>
             <Text style={s.body}>
               Remaining {money(paymentDue, paymentCurrency)}. This records money
-              paid outside the app; it does not move money or notify anyone.
+              paid outside the app. No money moves and no one is notified.
             </Text>
             <Field
+              editable={!busy}
               label={`Payment amount · ${paymentCurrency}`}
               value={amount}
               onChangeText={setAmount}
@@ -1857,6 +1848,7 @@ export default function OfflineHome({ onExit }: { onExit: () => void }) {
         )}
         {!!form && (
           <Button
+            large
             title={
               busy
                 ? "Saving…"

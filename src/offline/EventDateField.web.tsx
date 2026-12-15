@@ -1,4 +1,3 @@
-import { controlRadius } from "../appearance/shape";
 import React from "react";
 import { Text, View } from "react-native";
 import { validDate } from "./model";
@@ -37,15 +36,17 @@ export default function EventDateField({
           boxSizing: "border-box",
           minWidth: 0,
           width: "100%",
-          minHeight: 52,
-          padding: 15,
+          minHeight: s.input.minHeight,
+          padding: s.input.padding,
           border: `1px solid ${c.inputBorder}`,
-          borderRadius: controlRadius,
+          borderRadius: s.input.borderRadius,
           background: c.surface,
+          outlineColor: c.accent,
+          opacity: disabled ? 0.55 : 1,
           colorScheme: scheme,
           color: c.ink,
           font: "inherit",
-          fontSize: 16,
+          fontSize: s.input.fontSize,
         }}
       />
     </View>

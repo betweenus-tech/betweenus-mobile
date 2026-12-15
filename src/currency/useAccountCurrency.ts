@@ -1,4 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { request } from "../api";
 import {
@@ -6,25 +5,6 @@ import {
   validateSettings,
   type CurrencySettings,
 } from "./model";
-
-const cachePrefix = "betweenus.account-currency.v1.";
-const cacheWrites = new Map<string, Promise<void>>();
-
-function cacheSettings(key: string, settings: CurrencySettings) {
-  const operation = (cacheWrites.get(key) ?? Promise.resolve())
-    .then(() => AsyncStorage.setItem(key, JSON.stringify(settings)))
-    .catch(() => {});
-  cacheWrites.set(key, operation);
-  void operation.then(() => {
-    if (cacheWrites.get(key) === operation) cacheWrites.delete(key);
-  });
-}
-
-async function readCache(key: string) {
-  await cacheWrites.get(key);
-  const raw = await AsyncStorage.getItem(key);
-  return raw === null ? null : validateSettings(JSON.parse(raw));
-}
 
 export function useAccountCurrency(owner: string, token: string) {
   const fallback = useMemo(defaultSettings, []);
@@ -47,7 +27,7 @@ export function useAccountCurrency(owner: string, token: string) {
       operation === sequence.current &&
       identity.current.owner === owner &&
       identity.current.token === token;
-    const key = cachePrefix + encodeURIComponent(owner);
+
     setState((previous) =>
       previous?.owner === owner
         ? {
@@ -57,33 +37,20 @@ export function useAccountCurrency(owner: string, token: string) {
           }
         : null,
     );
-    const cached = readCache(key).catch(() => null);
-    const result = request<CurrencySettings>("/currency-settings", token)
-      .then(validateSettings)
-      .catch(() => null);
-    const cachedSettings = await cached;
-    if (current() && cachedSettings)
-      setState({
-        owner,
-        settings: cachedSettings,
-        available: false,
-        message: "Loading currency settings…",
-      });
     try {
-      const settings = await result;
-      if (!settings) throw new Error("Could not load account settings.");
+      const settings = validateSettings(
+        await request<CurrencySettings>("/currency-settings", token),
+      );
       if (!current()) return;
       setState({ owner, settings, available: true, message: "" });
-      cacheSettings(key, settings);
     } catch {
       if (current())
         setState({
           owner,
-          settings: cachedSettings ?? fallback,
+          settings: fallback,
           available: false,
-          message: cachedSettings
-            ? "Account settings unavailable. Showing the last saved currency and rates on this device."
-            : "Account currency settings unavailable. Showing USD until you reconnect and reload.",
+          message:
+            "Account currency settings unavailable. Showing USD until you reconnect and reload.",
         });
     }
   }, [owner, token, fallback]);
@@ -123,7 +90,6 @@ export function useAccountCurrency(owner: string, token: string) {
           "The active account changed. Reopen currency settings.",
         );
       setState({ owner, settings: saved, available: true, message: "" });
-      cacheSettings(cachePrefix + encodeURIComponent(owner), saved);
     } finally {
       if (writing.current === write) writing.current = null;
     }

@@ -12,7 +12,7 @@ import {
 } from "../currency/model";
 export { MAX_MINOR } from "../currency/model";
 
-/** Device-only ledger. Currency is explicit in version 4; older amounts are AED. */
+/** Personal ledger snapshot. Currency is explicit in version 4; older amounts are AED. */
 export type Payment = {
   id: string;
   amountMinor: number;

@@ -1,7 +1,6 @@
 import { StackPage } from "../navigation/StackPage";
 import React, { useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
-import { Keyboard, Pressable, Text, View } from "react-native";
+import { Keyboard, Text, View } from "react-native";
 import SettingsCurrencyField, {
   CurrencyList,
   CurrencySheet,
@@ -16,7 +15,6 @@ import {
 } from "../offline/ui";
 import {
   currencies,
-  currencyName,
   pairKey,
   suggestions,
   validateSettings,
@@ -25,124 +23,7 @@ import {
   type Quote,
 } from "./model";
 
-export function CurrencyField({
-  label,
-  value,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  value: Currency;
-  onChange: (currency: Currency) => void;
-  disabled?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [limit, setLimit] = useState(12);
-  const { c, s } = useUi();
-  const search = query.trim().toLowerCase();
-  const matches = currencies.filter((currency) =>
-    `${currency} ${currencyName(currency)}`.toLowerCase().includes(search),
-  );
-  return (
-    <View style={s.list}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${label}, ${value} ${currencyName(value)}`}
-        accessibilityState={{ expanded: open, disabled }}
-        disabled={disabled}
-        onPress={() => {
-          setQuery("");
-          setLimit(12);
-          setOpen(!open);
-        }}
-        style={({ pressed }) => [
-          s.rowBetween,
-          { padding: 12, minHeight: 48 },
-          pressed && { backgroundColor: c.pale },
-          disabled && { opacity: 0.55 },
-        ]}
-      >
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={s.label}>{label}</Text>
-          <Text style={s.small}>
-            {value} · {currencyName(value)}
-          </Text>
-        </View>
-        <Ionicons
-          name={open ? "chevron-up" : "chevron-down"}
-          size={18}
-          color={c.accent}
-          accessible={false}
-        />
-      </Pressable>
-      {open && !disabled && (
-        <View
-          style={{
-            gap: 8,
-            padding: 12,
-            borderTopWidth: 1,
-            borderColor: c.line,
-          }}
-        >
-          <Field
-            label="Search currencies"
-            placeholder="Currency name or code"
-            value={query}
-            onChangeText={(text) => {
-              setQuery(text);
-              setLimit(12);
-            }}
-            autoCorrect={false}
-          />
-          {!matches.length && (
-            <Text accessibilityRole="status" style={s.body}>
-              No currencies match your search.
-            </Text>
-          )}
-          <View style={s.list}>
-            {matches.slice(0, limit).map((currency) => (
-              <Pressable
-                key={currency}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: currency === value }}
-                onPress={() => {
-                  setOpen(false);
-                  if (currency !== value) onChange(currency);
-                }}
-                style={({ pressed }) => [
-                  s.rowBetween,
-                  { minHeight: 48, padding: 10 },
-                  (pressed || currency === value) && {
-                    backgroundColor: c.pale,
-                  },
-                ]}
-              >
-                <Text style={[s.label, { flex: 1 }]}>
-                  {currency} · {currencyName(currency)}
-                </Text>
-                {currency === value && (
-                  <Ionicons
-                    name="checkmark"
-                    size={18}
-                    color={c.accent}
-                    accessible={false}
-                  />
-                )}
-              </Pressable>
-            ))}
-          </View>
-          {matches.length > limit && (
-            <ContextAction
-              title="Show more currencies"
-              onPress={() => setLimit(limit + 12)}
-            />
-          )}
-        </View>
-      )}
-    </View>
-  );
-}
+export { SettingsCurrencyField as CurrencyField };
 
 function referenceFor(base: Currency, quote: Currency) {
   return suggestions.find(
@@ -319,12 +200,14 @@ export default function CurrencySettings({
         </Text>
       )}
       <Button
+        large
         title="Save rate"
         disabled={disabled || !available(base, quoteCurrency)}
         onPress={saveRate}
       />
       {oldPair && (
         <Button
+          large
           destructive
           title="Delete rate"
           disabled={disabled}
@@ -377,7 +260,7 @@ export default function CurrencySettings({
       </Text>
       {!!unavailable && (
         <>
-          <Text style={s.body} accessibilityRole="alert">
+          <Text style={s.error} accessibilityRole="alert">
             {unavailable}
           </Text>
           {!!onRetry && (

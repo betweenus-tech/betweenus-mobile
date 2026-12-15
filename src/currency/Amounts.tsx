@@ -1,7 +1,12 @@
 import React from "react";
 import { Text, View } from "react-native";
 import { useUi } from "../offline/ui";
-import { money, type Currency, type createValuation } from "./model";
+import {
+  money,
+  type Currency,
+  type BalanceRow,
+  type createValuation,
+} from "./model";
 
 type Valuation = ReturnType<typeof createValuation>;
 type Totals = ReturnType<Valuation["balances"]>;
@@ -31,6 +36,83 @@ export function totalAmount(totals: Totals, field: keyof Totals["unknown"]) {
   return totals.unknown[field] ? "—" : money(totals[field], totals.currency);
 }
 
+export function BalanceColumns({
+  totals,
+  ready,
+  accessibilityPrefix,
+}: {
+  totals: Totals;
+  ready: boolean;
+  accessibilityPrefix?: string;
+}) {
+  const { s, c } = useUi();
+  return (
+    <View style={[s.row, { alignItems: "flex-start" }]}>
+      {(["receivableMinor", "payableMinor"] as const).map((field) => {
+        const incoming = field === "receivableMinor";
+        const color = incoming ? c.onBalanceReceivable : c.onBalancePayable;
+        return (
+          <View key={field} style={{ gap: 3, flexGrow: 1, maxWidth: "100%" }}>
+            <Text style={s.balanceSmall}>
+              {incoming ? "Owed to you" : "You owe"}
+            </Text>
+            <Text
+              accessibilityLabel={
+                accessibilityPrefix &&
+                accessibilityPrefix + (incoming ? " receivable" : " payable")
+              }
+              style={[
+                s.balanceValue,
+                ready &&
+                  !totals.unknown[field] &&
+                  totals[field] > 0n && { color },
+              ]}
+            >
+              {ready ? totalAmount(totals, field) : "—"}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+export function BalanceLines({
+  balance,
+  currency,
+  accessibilityPrefix,
+}: {
+  balance: Omit<BalanceRow, "currency"> & { unknown?: Totals["unknown"] };
+  currency: Currency;
+  accessibilityPrefix?: string;
+}) {
+  const { s, c } = useUi();
+  return (
+    <>
+      {(["receivableMinor", "payableMinor"] as const).map((field) => {
+        const incoming = field === "receivableMinor";
+        const amount = balance[field];
+        const unknown = balance.unknown?.[field];
+        const color =
+          unknown || !amount ? c.ink : incoming ? c.accent : c.payable;
+        return (
+          <Text
+            key={field}
+            accessibilityLabel={
+              accessibilityPrefix &&
+              accessibilityPrefix + (incoming ? " receivable" : " payable")
+            }
+            style={[s.label, { color, flexShrink: 1 }]}
+          >
+            {incoming ? "Owed to you" : "You owe"} ·{" "}
+            {unknown ? "—" : money(amount, currency)}
+          </Text>
+        );
+      })}
+    </>
+  );
+}
+
 export function BalanceTotals({
   totals,
   accessibilityPrefix,
@@ -41,22 +123,11 @@ export function BalanceTotals({
   const { s } = useUi();
   return (
     <View style={{ gap: 5 }}>
-      <Text
-        accessibilityLabel={
-          accessibilityPrefix && `${accessibilityPrefix} receivable`
-        }
-        style={s.label}
-      >
-        Owed to you · {totalAmount(totals, "receivableMinor")}
-      </Text>
-      <Text
-        accessibilityLabel={
-          accessibilityPrefix && `${accessibilityPrefix} payable`
-        }
-        style={s.label}
-      >
-        You owe · {totalAmount(totals, "payableMinor")}
-      </Text>
+      <BalanceLines
+        balance={totals}
+        currency={totals.currency}
+        accessibilityPrefix={accessibilityPrefix}
+      />
       {!!totals.missingCurrencies.length && (
         <Text style={s.small} accessibilityRole="status">
           {incompleteLabel(totals.missingCurrencies)}

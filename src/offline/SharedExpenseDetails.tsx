@@ -61,7 +61,7 @@ export default function SharedExpenseDetails({
     person.isSelf ? "You" : (names.get(person.id) ?? person.name);
   return (
     <>
-      <View style={[s.card, { backgroundColor: c.balance, padding: 16 }]}>
+      <View style={s.balanceCard}>
         <Text style={[s.tag, { color: c.onBalanceMuted }]}>WHO OWES WHOM</Text>
         {balances.length ? (
           alphabetical(
@@ -73,9 +73,19 @@ export default function SharedExpenseDetails({
                 debtor.isSelf ? null : debtor.id,
                 creditor.isSelf ? null : creditor.id,
               ])}
-              style={[s.cardTitle, { color: c.onBalance }]}
+              style={[
+                s.cardTitle,
+                {
+                  color: creditor.isSelf
+                    ? c.onBalanceReceivable
+                    : debtor.isSelf
+                      ? c.onBalancePayable
+                      : c.onBalance,
+                },
+              ]}
             >
-              {`${label(debtor)} ${debtor.isSelf ? "owe" : "owes"} ${creditor.isSelf ? "you" : label(creditor)} ${money(amountMinor, currency)}`}
+              {`${label(debtor)} ${debtor.isSelf ? "owe" : "owes"} ${creditor.isSelf ? "you" : label(creditor)} `}
+              {money(amountMinor, currency).replace(" ", "\u00a0")}
             </Text>
           ))
         ) : (

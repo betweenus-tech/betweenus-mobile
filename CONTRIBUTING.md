@@ -4,6 +4,10 @@ Read [AGENTS.md](AGENTS.md) before changing the repository. Sol implements; Astr
 
 Local development follows the [local-first instructions](AGENTS.md#local-first-workflow-10-december-2026) and [session handoff](docs/SESSION_HANDOFF.md). Track work in GitHub issues in both workflows. Apply the PR publication and merge steps below only with current authorization.
 
+## UI changes
+
+Use the [BetweenUs brandbook](docs/brand/README.md) when designing or reviewing a screen. Record the relevant [UI checks](docs/brand/README.md#ui-review-checklist) in the local handoff or PR. Update the guide with any intentional changes to shared patterns.
+
 ## Bug intake and roles
 
 For authorized GitHub publication, the bug lifecycle is: report to Astra → Astra immediately files/reuses the exact bug issue → Astra delegates and Sol independently investigates/implements → Sol opens a linked PR → Astra reviews → Sol resolves comments → Astra re-reviews the latest head, approves and merges after passing CI and authorization. See [AGENTS.md](AGENTS.md#bug-report-to-merge) for the seven steps.
@@ -47,15 +51,6 @@ These are the current CI checks, not evidence of native-device behavior. For doc
 
 Use the relevant smoke test for affected behavior; see the [README verification section](README.md#verification) for all prerequisites:
 
-| Scope                        | Prepare and serve                                                                                                                                                              | Verify                              |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
-| Offline ledger/vaults        | `npm run export:offline-test`, then `python3 -m http.server 8083 --directory dist-offline` in another terminal                                                                 | `npm run test:offline-browser`      |
-| Email auth/session isolation | `npm run export:auth-test`, then `python3 -m http.server 8082 --directory dist-auth` in another terminal                                                                       | `npm run test:auth-browser`         |
-| Appearance in both modes     | `npm run export:auth-test`, then `python3 -m http.server 8132 --bind 127.0.0.1 --directory dist-auth` in another terminal                                                      | `node scripts/appearance-smoke.cjs` |
-| Shared local demo            | Start `betweenus-api` with `npm run dev:demo`; set `EXPO_PUBLIC_API_URL=http://localhost:3001`; run `npm run export:demo`, then `python3 -m http.server 8081 --directory dist` | `npm run test:smoke`                |
-
-Browser smoke scripts require Chromium at `/usr/bin/chromium`, or an appropriate executable supplied through `CHROMIUM_PATH`. Auth traffic is mocked and offline tests block external requests. The shared demo creates ephemeral API records; do not point it at a production service. Build-time environment values must match each test's documented configuration.
-
-Appearance screenshots default to `/tmp/betweenus-appearance`. Use `APPEARANCE_SCREENSHOTS` or `APPEARANCE_URL` to override the output folder or local test URL. Native launch screens follow device appearance before JavaScript can restore an app-level preference.
+Serve `npm run export:auth-test` output with `python3 -m http.server 8082 --bind 127.0.0.1 --directory dist-auth`. Set `AUTH_TEST_URL=http://127.0.0.1:8082` and the Chromium executable in `CHROMIUM_PATH`. Run `npm run test:auth-browser` for OTP, account isolation and OAuth consent. Build the sibling API first for `node scripts/ledger-smoke.cjs`. Use only mock email and isolated test data.
 
 For mobile UI, verify safe areas, small-screen layout, keyboard/scroll/back handling, touch targets, labels/contrast and relevant text-size behavior. Record the actual iOS/Android device or simulator and OS used. If only browser testing was possible, state the remaining device check in the PR. Keep domain/storage tests focused on invariants and failure recovery rather than rendering details.

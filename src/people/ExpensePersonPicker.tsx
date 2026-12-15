@@ -65,44 +65,46 @@ export default function ExpensePersonPicker({
       />
       {matches.length > 0 && (
         <View style={s.list}>
-          {matches.map(({ person, parts, detail, index }) => (
-            <Pressable
-              key={person.id}
-              accessibilityRole="button"
-              accessibilityLabel={`Choose ${person.name}, ${detail || `Saved person ${index + 1}`}`}
-              style={({ pressed }) => [
-                s.navigationRow,
-                pressed && { backgroundColor: c.pale },
-              ]}
-              onPress={() => {
-                onSelect(person);
-                Keyboard.dismiss();
-              }}
-            >
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={s.label}>
-                  {parts.map((part, i) =>
-                    i % 2 === 1 ? (
-                      <Text
-                        key={i}
-                        style={{ fontWeight: "800", color: c.accent }}
-                      >
-                        {part}
-                      </Text>
-                    ) : (
-                      part
-                    ),
-                  )}
-                </Text>
-                {(detail ||
-                  directory[index - 1]?.name === person.name ||
-                  directory[index + 1]?.name === person.name) && (
-                  <Text style={s.small}>
-                    {detail || `Saved person ${index + 1}`}
+          {matches.map(({ person, parts, detail, index }, position) => (
+            <React.Fragment key={person.id}>
+              {position > 0 && <View style={s.line} />}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Choose ${person.name}, ${detail || `Saved person ${index + 1}`}`}
+                style={({ pressed }) => [
+                  s.navigationRow,
+                  pressed && { backgroundColor: c.pale },
+                ]}
+                onPress={() => {
+                  onSelect(person);
+                  Keyboard.dismiss();
+                }}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={s.label}>
+                    {parts.map((part, i) =>
+                      i % 2 === 1 ? (
+                        <Text
+                          key={i}
+                          style={{ fontWeight: "800", color: c.accent }}
+                        >
+                          {part}
+                        </Text>
+                      ) : (
+                        part
+                      ),
+                    )}
                   </Text>
-                )}
-              </View>
-            </Pressable>
+                  {(detail ||
+                    directory[index - 1]?.name === person.name ||
+                    directory[index + 1]?.name === person.name) && (
+                    <Text style={s.small}>
+                      {detail || `Saved person ${index + 1}`}
+                    </Text>
+                  )}
+                </View>
+              </Pressable>
+            </React.Fragment>
           ))}
         </View>
       )}

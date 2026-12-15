@@ -1,121 +1,62 @@
-import React, { lazy, Suspense, useEffect, useState } from "react";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { DEMO } from "../src/api";
+import { useAppearance } from "../src/appearance/AppearanceProvider";
+import React, { useState } from "react";
 import { PageStack } from "../src/navigation/PageStack";
-import OfflineHome from "../src/offline/OfflineHome";
-import BrandMark from "../src/BrandMark";
-import { NavigationRow, useUi } from "../src/offline/ui";
-// Account code (and Supabase session restoration) is loaded only by explicit choice.
-const SharedHome = lazy(() => import("../src/SharedHome"));
-const MODE_KEY = "betweenus.mode.v1";
-export default function Home() {
-  const { c, s } = useUi();
-  const [mode, setMode] = useState<"offline" | "account" | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    AsyncStorage.getItem(MODE_KEY)
-      .then((value) => {
-        if (active && (value === "offline" || value === "account"))
-          setMode(value);
-        else if (active && DEMO) setMode("account");
-      })
-      .catch(() => {
-        if (active)
-          setError(
-            "The last mode could not be restored. You can still choose a mode below.",
-          );
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-  async function choose(next: "offline" | "account" | null) {
-    setError("");
-    try {
-      if (next) await AsyncStorage.setItem(MODE_KEY, next);
-      else await AsyncStorage.removeItem(MODE_KEY);
-    } catch {
-      setError(
-        "Mode preference could not be saved. Your choice works for this visit.",
-      );
-    }
-    setMode(next);
-  }
-  if (loading)
-    return (
-      <SafeAreaView style={[s.safe, { justifyContent: "center" }]}>
-        <ActivityIndicator color={c.accent} />
-      </SafeAreaView>
-    );
-  if (mode === "account")
-    return (
-      <Suspense
-        fallback={
-          <SafeAreaView style={[s.safe, { justifyContent: "center" }]}>
-            <ActivityIndicator color={c.accent} />
-          </SafeAreaView>
-        }
-      >
-        <PageStack>
-          <SharedHome onExit={() => void choose(null)} />
-        </PageStack>
-      </Suspense>
-    );
-  if (mode === "offline")
-    return (
-      <PageStack>
-        <OfflineHome onExit={() => void choose(null)} />
-      </PageStack>
-    );
+import AuthGate from "../src/AuthGate";
+import SharedHome from "../src/SharedHome";
+import LedgerHome from "../src/offline/LedgerHome";
+
+function Account({
+  token,
+  identity,
+  email,
+  signOut,
+}: {
+  token: string;
+  identity: string;
+  email: string;
+  signOut: () => Promise<void>;
+}) {
+  const { bindAccount } = useAppearance();
+  const access = React.useRef(token);
+  access.current = token;
+  React.useEffect(
+    () => bindAccount(() => access.current),
+    [bindAccount, identity],
+  );
+  const [shared, setShared] = useState(false);
   return (
-    <SafeAreaView style={s.safe}>
-      <ScrollView
-        contentContainerStyle={[s.page, { maxWidth: 600, paddingTop: 44 }]}
-      >
-        <View style={s.row}>
-          <BrandMark size={45} />
-          <Text style={s.brand}>BetweenUs</Text>
-        </View>
-        <View style={{ gap: 6 }}>
-          <Text accessibilityRole="header" style={s.title}>
-            How would you like to start?
-          </Text>
-          <Text style={s.body}>
-            Offline and account records are kept separately.
-          </Text>
-        </View>
-        <View style={s.list}>
-          <NavigationRow
-            icon="phone-portrait-outline"
-            title="Use offline — free"
-            accessibilityLabel="Use offline — free"
-            accessibilityHint="Records stay on this device. No account or internet needed."
-            subtitle="Records stay on this device. No account or internet needed."
-            onPress={() => void choose("offline")}
-          />
-          <View style={s.line} />
-          <NavigationRow
-            icon="people-outline"
-            title="Continue with an account"
-            accessibilityLabel="Continue with an account"
-            accessibilityHint="Sign in with email to send and confirm debt requests online."
-            subtitle="Sign in with email to send and confirm debt requests online."
-            onPress={() => void choose("account")}
-          />
-        </View>
-        {!!error && (
-          <Text accessibilityRole="alert" style={s.error}>
-            {error}
-          </Text>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+    <PageStack key={shared ? "requests" : "ledger"}>
+      {shared ? (
+        <SharedHome
+          accessToken={token}
+          ownerIdentity={identity}
+          signOut={signOut}
+          onBack={() => setShared(false)}
+        />
+      ) : (
+        <LedgerHome
+          identity={identity}
+          token={token}
+          email={email}
+          signOut={signOut}
+          openRequests={() => setShared(true)}
+        />
+      )}
+    </PageStack>
+  );
+}
+export default function Home() {
+  return (
+    <AuthGate>
+      {(token, signOut, identity, email) => (
+        <Account
+          key={identity}
+          token={token}
+          signOut={signOut}
+          identity={identity}
+          email={email}
+        />
+      )}
+    </AuthGate>
   );
 }

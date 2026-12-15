@@ -71,7 +71,10 @@ export default function SpaceTypePicker<K extends SpaceKind>({
               onPress={() => onChange(type.value)}
               style={({ pressed }) => [
                 s.navigationRow,
-                pressed && { backgroundColor: c.pale },
+                (pressed || value === type.value) && {
+                  backgroundColor: c.pale,
+                },
+                disabled && { opacity: 0.55 },
               ]}
             >
               <RowIcon name={type.icon} />

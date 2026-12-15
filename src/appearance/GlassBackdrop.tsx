@@ -32,7 +32,9 @@ export default function GlassBackdrop({
         pointerEvents="none"
         accessible={false}
         colorScheme={scheme}
-        tintColor={tint}
+        // A neutral base keeps untinted controls legible as UIKit switches
+        // appearance over a dimmed presenter. Leave the moving lens clear.
+        tintColor={tint ?? (lens ? undefined : `${colors.nav}B3`)}
         glassEffectStyle={lens ? "clear" : "regular"}
         style={shape}
       />

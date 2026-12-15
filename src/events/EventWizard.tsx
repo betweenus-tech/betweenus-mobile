@@ -86,6 +86,7 @@ function Selection({
       onPress={onPress}
       style={({ pressed }) => [
         styles.selection,
+        role === "checkbox" && styles.groupedSelection,
         (checked || pressed) && styles.selected,
         disabled && { opacity: 0.55 },
       ]}
@@ -326,15 +327,17 @@ function WizardSession({
   function personRows(group: SavedPerson[]) {
     return (
       <View style={s.list}>
-        {byPersonName(group).map((person) => (
-          <Selection
-            key={person.id}
-            label={person.name}
-            detail={personDetail(person.id)}
-            checked={selected.has(person.id)}
-            disabled={locked || (!selected.has(person.id) && count >= 100)}
-            onPress={() => togglePerson(person.id)}
-          />
+        {byPersonName(group).map((person, index) => (
+          <React.Fragment key={person.id}>
+            {index > 0 && <View style={s.line} />}
+            <Selection
+              label={person.name}
+              detail={personDetail(person.id)}
+              checked={selected.has(person.id)}
+              disabled={locked || (!selected.has(person.id) && count >= 100)}
+              onPress={() => togglePerson(person.id)}
+            />
+          </React.Fragment>
         ))}
       </View>
     );
@@ -401,6 +404,7 @@ function WizardSession({
                   />
                 ) : (
                   <Button
+                    large
                     title={
                       locked
                         ? "Saving…"
@@ -705,16 +709,15 @@ function createStyles(scheme: AppColorScheme) {
       minHeight: 48,
       paddingHorizontal: 12,
       paddingVertical: 10,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: c.line,
       backgroundColor: c.surface,
     },
+    groupedSelection: { borderRadius: 0 },
     selected: { backgroundColor: c.pale },
     personText: { flex: 1, minWidth: 0 },
     summary: {
       padding: 14,
       gap: 5,
-      borderRadius: 12,
+      borderRadius: controlRadius,
       backgroundColor: c.highlight,
     },
     allocation: {

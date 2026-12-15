@@ -21,7 +21,7 @@ export function SavedPeopleList({
       <Text accessibilityRole="header" style={s.title}>
         People
       </Text>
-      <View style={s.rowBetween}>
+      <View style={[s.row, { justifyContent: "space-between" }]}>
         <Text accessibilityRole="header" style={s.section}>
           Saved people
         </Text>

@@ -1,3 +1,4 @@
+import { BalanceLines } from "../currency/Amounts";
 import { alphabetical } from "../people/order";
 import { StackPage } from "../navigation/StackPage";
 import type { ContactDirectoryStatus } from "../people/PersonEditor";
@@ -13,6 +14,7 @@ import {
   Field,
   NavigationRow,
   useUi,
+  countLabel,
 } from "../offline/ui";
 import {
   personRequest,
@@ -461,7 +463,8 @@ export default function AccountEvents(props: AccountEventsProps) {
         keyboardType="decimal-pad"
         editable={!busy && !pending}
       />
-      <ContextAction
+      <Button
+        secondary
         title="Use full remaining"
         disabled={busy || !!pending}
         onPress={() =>
@@ -473,19 +476,14 @@ export default function AccountEvents(props: AccountEventsProps) {
           {paymentError}
         </Text>
       )}
-      <View style={s.row}>
-        <Button
-          title={
-            busy
-              ? "Saving payment…"
-              : pending
-                ? "Retry payment"
-                : "Save payment"
-          }
-          disabled={busy || (vault.archived && !pending)}
-          onPress={() => void savePayment()}
-        />
-      </View>
+      <Button
+        large
+        title={
+          busy ? "Saving payment…" : pending ? "Retry payment" : "Save payment"
+        }
+        disabled={busy || (vault.archived && !pending)}
+        onPress={() => void savePayment()}
+      />
     </StackPage>
   );
   const pendingNotice = pending && !wizard && !paying && (
@@ -577,20 +575,10 @@ export default function AccountEvents(props: AccountEventsProps) {
                   Outstanding balances
                 </Text>
                 <View style={s.row}>
-                  <Text style={s.label}>
-                    Owed to you ·{" "}
-                    {money(
-                      visibleEvent.balance.receivableMinor,
-                      visibleEvent.currency,
-                    )}
-                  </Text>
-                  <Text style={s.label}>
-                    You owe ·{" "}
-                    {money(
-                      visibleEvent.balance.payableMinor,
-                      visibleEvent.currency,
-                    )}
-                  </Text>
+                  <BalanceLines
+                    balance={visibleEvent.balance}
+                    currency={visibleEvent.currency}
+                  />
                 </View>
                 <Text style={s.small}>
                   Private to this space. Recording payments updates your ledger.
@@ -683,7 +671,11 @@ export default function AccountEvents(props: AccountEventsProps) {
                 key={visibleEvent.id}
                 icon="time-outline"
                 title="Payment history"
-                summary={`${visibleEvent.payments.length} entries`}
+                summary={countLabel(
+                  visibleEvent.payments.length,
+                  "entry",
+                  "entries",
+                )}
               >
                 {!visibleEvent.payments.length && (
                   <Text style={s.small}>No payments recorded.</Text>

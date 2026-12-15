@@ -5,11 +5,11 @@ import { money, type createValuation } from "../currency/model";
 import {
   AmountEstimate,
   incompleteLabel,
-  totalAmount,
+  BalanceColumns,
 } from "../currency/Amounts";
 import { alphabetical } from "../people/order";
 import { ContextAction, NavigationRow, useUi } from "./ui";
-export default function OfflineOverview({
+export default function LedgerOverview({
   ledger,
   valuation,
   ready,
@@ -33,14 +33,12 @@ export default function OfflineOverview({
     {
       field: "receivableMinor",
       label: "Owed to you",
-      accessibilityLabel: "Offline receivable",
       tint: c.onBalanceReceivable,
       ink: c.accent,
     },
     {
       field: "payableMinor",
       label: "You owe",
-      accessibilityLabel: "Offline payable",
       tint: c.onBalancePayable,
       ink: c.payable,
     },
@@ -50,44 +48,20 @@ export default function OfflineOverview({
       <Text accessibilityRole="header" style={s.title}>
         Home
       </Text>
-      <View
-        style={[
-          s.card,
-          {
-            backgroundColor: c.balance,
-            borderColor: c.balance,
-            padding: 16,
-            gap: 10,
-          },
-        ]}
-      >
+      <View style={s.balanceCard}>
         <Text style={[s.tag, { color: c.onBalanceMuted }]}>YOUR BALANCE</Text>
-        <View style={[s.row, { alignItems: "flex-start" }]}>
-          {groups.map(({ field, label, accessibilityLabel, tint }) => (
-            <View key={field} style={{ gap: 3, flexGrow: 1 }}>
-              <Text style={{ color: c.onBalanceMuted, fontSize: 12 }}>
-                {label}
-              </Text>
-              <Text
-                accessibilityLabel={accessibilityLabel}
-                style={{
-                  fontSize: 24,
-                  fontWeight: "600",
-                  color: balance[field] > 0n ? tint : c.onBalance,
-                }}
-              >
-                {ready ? totalAmount(balance, field) : "—"}
-              </Text>
-            </View>
-          ))}
-        </View>
-        <Text style={{ fontSize: 11, lineHeight: 17, color: c.onBalanceMuted }}>
+        <BalanceColumns
+          totals={balance}
+          ready={ready}
+          accessibilityPrefix="Ledger"
+        />
+        <Text style={s.balanceSmall}>
           {ready && balance.missingCurrencies.length > 0
             ? incompleteLabel(balance.missingCurrencies)
             : "Includes personal expenses and active spaces. Uses your saved exchange rates."}
         </Text>
       </View>
-      <View style={s.rowBetween}>
+      <View style={[s.row, { justifyContent: "space-between" }]}>
         <Text accessibilityRole="header" style={[s.section, { flexShrink: 1 }]}>
           Outstanding
         </Text>

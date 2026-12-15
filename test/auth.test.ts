@@ -114,3 +114,33 @@ test("oversized secure session is rejected without replacing the old one", async
   );
   assert.equal(await storage.getItem("auth"), "old");
 });
+
+test("API transport rejects hosted cleartext, credentials and query parameters", async () => {
+  const { validApiUrl } = await import("../src/api");
+  for (const raw of [
+    "http://api.invalid",
+    "https://foo@api.invalid",
+    "https://api.invalid?param=1",
+    "",
+    "wrong",
+  ])
+    assert.equal(validApiUrl(raw), false);
+  assert.equal(validApiUrl("https://api.invalid"), true);
+  assert.equal(validApiUrl("http://localhost:3001"), true);
+});
+test("OAuth redirect checks the exact pre-registered HTTPS callback", async () => {
+  const { validCallback } = await import("../src/oauth");
+  const expected = "https://client.invalid/callback";
+  assert.equal(
+    validCallback(expected + "?code=test&state=123", expected),
+    true,
+  );
+  for (const raw of [
+    "javascript:void(0)",
+    "https://client.invalid/other",
+    "https://client.invalid.evil/callback",
+    "http://client.invalid/callback",
+    expected + "#unexpected",
+  ])
+    assert.equal(validCallback(raw, expected), false);
+});

@@ -12,7 +12,7 @@ Map each issue criterion to the change and actual check/result. For a small fix,
 | --------- | ---------------- | ------------------------------------------- |
 | AC1       | What fulfills it | Command, behavior evidence or remaining gap |
 
-For UI, name the platform, viewport/device and OS actually tested. State remaining real-device checks; browser tests do not establish native behavior. Separate checks run from checks planned.
+For UI, include the relevant [brandbook checks](https://github.com/betweenus-tech/betweenus-mobile/blob/main/docs/brand/README.md#ui-review-checklist) and any design exceptions. Name the platform, viewport/device and OS actually tested. State remaining real-device checks and distinguish browser evidence from native behavior. Separate checks run from checks planned.
 
 ## Relevant impact and decisions
 

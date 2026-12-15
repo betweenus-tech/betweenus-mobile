@@ -1,16 +1,7 @@
 import React, { useEffect, useRef } from "react";
-import {
-  Keyboard,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from "react-native";
+import { Keyboard, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
-import GlassBackdrop from "../appearance/GlassBackdrop";
-import { useUi } from "../offline/ui";
+import { PageButton, useUi } from "../offline/ui";
 import { PageSlot, usePageBack } from "./PageStack";
 
 type StackPageProps = {
@@ -60,7 +51,7 @@ function StackPageContent({
     onBack();
   }
   usePageBack(back);
-  const { c, s } = useUi();
+  const { s } = useUi();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     if (scrollKey !== undefined)
@@ -79,21 +70,12 @@ function StackPageContent({
           sheet && { paddingTop: 24, flexDirection: "row-reverse" },
         ]}
       >
-        <Pressable
-          accessibilityLabel={sheet ? "Close" : backLabel}
-          accessibilityRole="button"
+        <PageButton
+          label={sheet ? "Close" : backLabel}
+          close={sheet}
           disabled={busy}
           onPress={back}
-          style={({ pressed }) => [s.backButton, pressed && { opacity: 0.7 }]}
-        >
-          <GlassBackdrop radius={22} />
-          <Ionicons
-            name={sheet ? "close" : "chevron-back"}
-            size={24}
-            color={c.ink}
-            allowFontScaling={false}
-          />
-        </Pressable>
+        />
         <Text accessibilityRole="header" style={[s.section, s.formTitle]}>
           {title}
         </Text>

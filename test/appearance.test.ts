@@ -70,7 +70,20 @@ test("write failure is observable and the same selection can be retried", async 
   assert.equal(await readAppearance(storage), "dark");
 });
 
-test("themed text meets normal-text contrast across its surfaces", () => {
+test("both themes share a maximum of 15 solid colors", () => {
+  const colors = new Set(Object.values(palettes).flatMap(Object.values));
+  assert.ok(colors.size <= 15, `Found ${colors.size} colors across themes`);
+});
+
+test("money directions and destructive actions remain visually distinct", () => {
+  for (const c of Object.values(palettes)) {
+    assert.notEqual(c.onBalanceReceivable, c.onBalancePayable);
+    assert.notEqual(c.accent, c.payable);
+    assert.notEqual(c.payable, c.errorText);
+  }
+});
+
+test("themed text and controls meet contrast targets across their surfaces", () => {
   function luminance(color: string) {
     const channel = (offset: number) => {
       const value = parseInt(color.slice(offset, offset + 2), 16) / 255;
@@ -87,23 +100,41 @@ test("themed text meets normal-text contrast across its surfaces", () => {
       ["ink", "highlight"],
       ["ink", "selection"],
       ["muted", "surface"],
+      ["muted", "paper"],
       ["muted", "highlight"],
       ["muted", "nav"],
       ["placeholder", "surface"],
       ["accent", "paper"],
+      ["accent", "surface"],
+      ["accent", "nav"],
       ["accent", "pale"],
       ["accent", "selected"],
+      ["payable", "surface"],
+      ["payable", "paper"],
+      ["payable", "pale"],
       ["onAction", "action"],
       ["onBalance", "balance"],
       ["onBalanceMuted", "balance"],
+      ["onBalanceReceivable", "balance"],
+      ["onBalancePayable", "balance"],
       ["errorText", "errorSurface"],
+      ["errorText", "paper"],
     ] as const;
-    for (const [foreground, background] of pairs) {
+    const controls = [
+      ["inputBorder", "surface"],
+      ["inputBorder", "paper"],
+      ["switchThumb", "switchTrack"],
+      ["switchThumb", "action"],
+    ] as const;
+    for (const [foreground, background, minimum] of [
+      ...pairs.map(([fg, bg]) => [fg, bg, 4.5] as const),
+      ...controls.map(([fg, bg]) => [fg, bg, 3] as const),
+    ]) {
       const a = luminance(colors[foreground]);
       const b = luminance(colors[background]);
       const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
       assert.ok(
-        ratio >= 4.5,
+        ratio >= minimum,
         `${scheme} ${foreground}/${background}: ${ratio}`,
       );
     }

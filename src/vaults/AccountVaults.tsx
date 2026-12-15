@@ -1,3 +1,4 @@
+import { BalanceLines } from "../currency/Amounts";
 import { byPersonName } from "../people/order";
 import SpaceTypePicker, { eventSpaceTypes } from "./SpaceTypePicker";
 import type { FloatingAddAction } from "../navigation/MobileShell";
@@ -21,6 +22,7 @@ import {
   Field,
   NavigationRow,
   useUi,
+  countLabel,
 } from "../offline/ui";
 import PersonEditor, {
   type ContactDirectoryStatus,
@@ -467,7 +469,7 @@ export default function AccountVaults({
         <NavigationRow
           icon={vault.kind === "permanent" ? "repeat-outline" : "flag-outline"}
           title={vault.title}
-          subtitle={`${vault.kind === "permanent" ? "Recurring" : "One-time"} · ${vault.currency ?? LEGACY_CURRENCY} · ${vault.memberIds.length} members`}
+          subtitle={`${vault.kind === "permanent" ? "Recurring" : "One-time"} · ${vault.currency ?? LEGACY_CURRENCY} · ${countLabel(vault.memberIds.length, "member")}`}
           accessibilityLabel={`Open ${vault.title}`}
           disabled={loading}
           onPress={() => void openDetail(vault.id)}
@@ -524,13 +526,7 @@ export default function AccountVaults({
               </Text>
               {detail.vault.balances.map((balance) => (
                 <View key={balance.currency} style={s.row}>
-                  <Text style={s.label}>
-                    Owed to you ·{" "}
-                    {money(balance.receivableMinor, balance.currency)}
-                  </Text>
-                  <Text style={s.label}>
-                    You owe · {money(balance.payableMinor, balance.currency)}
-                  </Text>
+                  <BalanceLines balance={balance} currency={balance.currency} />
                 </View>
               ))}
             </View>
@@ -590,7 +586,7 @@ export default function AccountVaults({
           <Disclosure
             key={`${detail.vault.id}-history`}
             title="Membership history"
-            summary={`${detail.history.length} entries`}
+            summary={countLabel(detail.history.length, "entry", "entries")}
           >
             {detail.history.map((entry) => (
               <View key={entry.id} style={s.history}>
@@ -715,6 +711,7 @@ export default function AccountVaults({
           </Text>
         )}
         <Button
+          large
           title={busy ? "Saving space…" : "Save space"}
           disabled={busy}
           onPress={() => void saveVault()}
@@ -740,6 +737,7 @@ export default function AccountVaults({
           </Text>
         )}
         <Button
+          large
           title={busy ? "Saving currency…" : "Save currency"}
           disabled={busy}
           onPress={() => void saveCurrency()}
@@ -780,6 +778,7 @@ export default function AccountVaults({
             </Text>
           )}
           <Button
+            large
             title={busy ? "Saving members…" : "Save members"}
             disabled={busy}
             onPress={() => void saveRoster()}

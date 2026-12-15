@@ -112,9 +112,18 @@ export default function EventDateField({
         accessibilityState={{ disabled }}
         disabled={disabled}
         onPress={show}
-        style={[s.input, s.rowBetween]}
+        style={({ pressed }) => [
+          s.input,
+          s.rowBetween,
+          pressed && { backgroundColor: c.pale },
+          disabled && { opacity: 0.55 },
+        ]}
       >
-        <Text style={{ fontSize: 16, color: c.ink }}>{value}</Text>
+        <Text
+          style={{ fontSize: s.input.fontSize, color: c.ink, flexShrink: 1 }}
+        >
+          {value}
+        </Text>
         <Ionicons name="calendar-outline" size={21} color={c.accent} />
       </Pressable>
     </View>

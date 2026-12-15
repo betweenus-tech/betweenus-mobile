@@ -1,3 +1,4 @@
+import { apiConfigured, validApiUrl } from "./api";
 import { createClient, processLock } from "@supabase/supabase-js";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
@@ -5,7 +6,9 @@ import { createSecureStorage } from "./session-storage";
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 export const authConfigured =
+  apiConfigured &&
   !!url &&
+  validApiUrl(url) &&
   !!key &&
   url.startsWith("https://") &&
   !url.includes("your-project") &&

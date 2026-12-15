@@ -11,7 +11,8 @@ import {
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import { localCalendarDate, pickerDate } from "./eventDate";
-import { useUi } from "./ui";
+import { Button, PageButton, useUi } from "./ui";
+import { controlRadius } from "../appearance/shape";
 
 type Props = {
   label: string;
@@ -63,7 +64,12 @@ export function ExpoGoCalendar({ label, value, onChange, disabled }: Props) {
         accessibilityRole="button"
         accessibilityLabel={offset < 0 ? "Previous month" : "Next month"}
         disabled={unavailable}
-        style={styles.control}
+        accessibilityState={{ disabled: unavailable }}
+        style={({ pressed }) => [
+          styles.control,
+          pressed && s.pressed,
+          unavailable && { opacity: 0.5 },
+        ]}
         onPress={() => setMonth(target)}
       >
         <Ionicons
@@ -81,9 +87,14 @@ export function ExpoGoCalendar({ label, value, onChange, disabled }: Props) {
         accessibilityLabel={label}
         accessibilityValue={{ text: fullDate.format(committed) }}
         disabled={disabled}
-        style={[
+        accessibilityState={{ disabled }}
+        style={({ pressed }) => [
           styles.control,
-          { paddingHorizontal: 12, backgroundColor: c.surface },
+          {
+            paddingHorizontal: 12,
+            backgroundColor: pressed ? c.pale : c.surface,
+          },
+          disabled && { opacity: 0.55 },
         ]}
         onPress={() => {
           Keyboard.dismiss();
@@ -138,14 +149,7 @@ export function ExpoGoCalendar({ label, value, onChange, disabled }: Props) {
                         {arrow(1)}
                       </>
                     )}
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Close calendar"
-                      onPress={close}
-                      style={styles.control}
-                    >
-                      <Ionicons name="close" color={c.ink} size={20} />
-                    </Pressable>
+                    <PageButton close label="Close calendar" onPress={close} />
                   </View>
                 </View>
                 {browsing ? (
@@ -158,15 +162,10 @@ export function ExpoGoCalendar({ label, value, onChange, disabled }: Props) {
                       value={month}
                       onValueChange={(_event, date) => setMonth(date)}
                     />
-                    <Pressable
-                      accessibilityRole="button"
-                      style={styles.control}
+                    <Button
+                      title="Choose day"
                       onPress={() => setBrowsing(false)}
-                    >
-                      <Text style={[s.label, { color: c.accent }]}>
-                        Choose day
-                      </Text>
-                    </Pressable>
+                    />
                   </>
                 ) : (
                   <>
@@ -234,14 +233,14 @@ const styles = StyleSheet.create({
     maxWidth: 370,
     maxHeight: "90%",
     padding: 12,
-    borderRadius: 20,
+    borderRadius: 24,
   },
   control: {
     alignItems: "center",
     justifyContent: "center",
     minHeight: 44,
     minWidth: 44,
-    borderRadius: 12,
+    borderRadius: controlRadius,
   },
   week: { flexDirection: "row" },
   cell: { flex: 1, minWidth: 0 },

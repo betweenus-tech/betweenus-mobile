@@ -2,7 +2,7 @@ import { byPersonName } from "./order";
 import { StackPage } from "../navigation/StackPage";
 import React, { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { Button, Field, useUi } from "../offline/ui";
+import { Choice, Button, Field, useUi } from "../offline/ui";
 import { choosePhoneContact, type PhoneContact } from "./phoneContacts";
 import { matchingSavedPeople } from "./contactMatches";
 import {
@@ -213,12 +213,14 @@ export default function PersonEditor({
             </Text>
           )}
           <Field
+            editable={!busy && !selecting}
             label="Person name"
             value={name}
             onChangeText={setName}
             maxLength={100}
           />
           <Field
+            editable={!busy && !selecting}
             label="Email · optional"
             value={email}
             onChangeText={setEmail}
@@ -231,10 +233,10 @@ export default function PersonEditor({
               <Text style={s.label}>Contact email addresses</Text>
               <View style={s.row}>
                 {contact.emails.map((item) => (
-                  <Button
+                  <Choice
                     key={item}
                     title={`Use ${item}`}
-                    secondary
+                    active={email === item}
                     disabled={selecting || busy}
                     onPress={() => setEmail(item)}
                   />
@@ -243,6 +245,7 @@ export default function PersonEditor({
             </>
           )}
           <Field
+            editable={!busy && !selecting}
             label="Phone · optional"
             value={phone}
             onChangeText={setPhone}
@@ -254,10 +257,10 @@ export default function PersonEditor({
               <Text style={s.label}>Contact phone numbers</Text>
               <View style={s.row}>
                 {contact.phones.map((item) => (
-                  <Button
+                  <Choice
                     key={item}
                     title={`Use ${item}`}
-                    secondary
+                    active={phone === item}
                     disabled={selecting || busy}
                     onPress={() => setPhone(item)}
                   />
@@ -275,6 +278,7 @@ export default function PersonEditor({
             </Text>
           )}
           <Button
+            large
             title={busy ? "Saving person…" : "Save person"}
             disabled={busy || selecting}
             onPress={() => void save()}

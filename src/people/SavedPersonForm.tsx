@@ -89,6 +89,7 @@ export default function SavedPersonForm({
         onPress={() => void submit()}
       />
       <Button
+        large
         title="Delete"
         destructive
         disabled={busy || !!deletionReason}

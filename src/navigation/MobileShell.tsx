@@ -220,6 +220,7 @@ export default function MobileShell({
             <GlassBackdrop radius={32} />
             {slotWidth > 0 && (
               <Animated.View
+                testID="tab-selection"
                 accessible={false}
                 pointerEvents="none"
                 style={[
@@ -311,7 +312,7 @@ export default function MobileShell({
                 <Ionicons
                   name="add"
                   size={34}
-                  color="#082a20"
+                  color={colors.onAction}
                   allowFontScaling={false}
                 />
               </Pressable>
@@ -339,7 +340,7 @@ function createStyles(colors: ThemeColors) {
       width: 60,
       height: 60,
       borderRadius: 30,
-      backgroundColor: "#91dfbf",
+      backgroundColor: colors.action,
       justifyContent: "center",
       alignItems: "center",
       boxShadow: "0 3px 10px rgba(0,0,0,0.20)",
