@@ -8,9 +8,8 @@ import {
   BalanceLines,
   BalanceTotals,
   incompleteLabel,
-  totalAmount,
 } from "./currency/Amounts";
-import { createValuation, type Currency } from "./currency/model";
+import { balanceText, createValuation, type Currency } from "./currency/model";
 import { useAccountCurrency } from "./currency/useAccountCurrency";
 import GeneralSettings from "./settings/GeneralSettings";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -370,6 +369,16 @@ export default function SharedHome({
         (balance.receivableMinor !== 0 || balance.payableMinor !== 0),
     ) ?? [];
   const total = valuation.balances(balances);
+  const net = loaded && !total.unknown.netMinor ? total.netMinor : null;
+  const netTitle =
+    net === null
+      ? "Net estimate"
+      : net === 0n
+        ? "No net balance"
+        : net < 0n
+          ? "Net amount to pay back"
+          : "Net amount to receive";
+  const netAmount = balanceText(netTitle, net, total.currency);
   const pending = debts.filter((d) => d.status === "pending").length;
   const groups = accountPeople(debts, me?.id);
   const selected =
@@ -731,30 +740,23 @@ export default function SharedHome({
                     Confirmed shared balance · {valuation.currency}
                   </Text>
                   <Text
+                    accessibilityLabel={netAmount.label}
+                    testID="shared-net"
                     style={[
                       s.amount,
                       {
-                        color:
-                          !loaded ||
-                          total.unknown.netMinor ||
-                          total.netMinor === 0n
-                            ? colors.onBalance
-                            : total.netMinor < 0n
-                              ? colors.onBalancePayable
-                              : colors.onBalanceReceivable,
+                        color: !net
+                          ? colors.onBalance
+                          : net < 0n
+                            ? colors.onBalancePayable
+                            : colors.onBalanceReceivable,
                       },
                     ]}
                   >
-                    {loaded ? totalAmount(total, "netMinor") : "—"}
+                    {netAmount.value}
                   </Text>
-                  <Text style={s.balanceSmall}>
-                    {!loaded || total.unknown.netMinor
-                      ? "Net estimate unavailable"
-                      : total.netMinor === 0n
-                        ? "No net balance"
-                        : total.netMinor < 0n
-                          ? "Net amount to pay back"
-                          : "Net amount to receive"}
+                  <Text aria-hidden style={s.balanceSmall}>
+                    {net === null ? "Net estimate unavailable" : netTitle}
                   </Text>
                   <View
                     style={{
@@ -763,7 +765,11 @@ export default function SharedHome({
                       marginVertical: 6,
                     }}
                   />
-                  <BalanceColumns totals={total} ready={loaded} />
+                  <BalanceColumns
+                    totals={total}
+                    ready={loaded}
+                    testIDPrefix="shared"
+                  />
                   <Text style={s.balanceSmall}>
                     {total.missingCurrencies.length
                       ? incompleteLabel(total.missingCurrencies)
@@ -828,7 +834,7 @@ export default function SharedHome({
                   ) : (
                     <BalanceTotals
                       totals={valuation.balances(vaultBalances)}
-                      accessibilityPrefix="Private space"
+                      testIDPrefix="private-space"
                     />
                   )}
                   {!!vaultBalanceError && (

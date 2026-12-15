@@ -1,3 +1,4 @@
+import { participantLabels } from "./participantLabels";
 import { BalanceLines } from "../currency/Amounts";
 import { alphabetical } from "../people/order";
 import { StackPage } from "../navigation/StackPage";
@@ -376,7 +377,7 @@ export default function AccountEvents(props: AccountEventsProps) {
       eventId: target.id,
       eventTitle: target.title,
       currency: target.currency,
-      participantName: participant.isSelf ? "you" : participant.name,
+      participantName: participantName(participant),
       body: { participantId, amountMinor },
       clientRequestId: randomUUID(),
     });
@@ -438,12 +439,16 @@ export default function AccountEvents(props: AccountEventsProps) {
   }
   const visibleEvent = event?.id === selectedEventId ? event : null;
   const paymentCurrency = visibleEvent?.currency ?? vaultCurrency;
+  const labels = participantLabels(
+    allPeople,
+    visibleEvent?.participants.map(({ participantId, name, isSelf }) => ({
+      id: participantId,
+      name,
+      isSelf,
+    })),
+  );
   function participantName(participant: EventParticipant) {
-    if (participant.isSelf) return "You";
-    return participant.name.normalize("NFKC").trim().toLocaleLowerCase() ===
-      "you"
-      ? `${participant.name} · saved person`
-      : participant.name;
+    return labels.get(participant.participantId) ?? participant.name;
   }
 
   const paymentEditor = paying && (
@@ -565,9 +570,7 @@ export default function AccountEvents(props: AccountEventsProps) {
                   by{" "}
                   {visibleEvent.payerId === "self"
                     ? "you"
-                    : visibleEvent.participants.find(
-                        (p) => p.participantId === visibleEvent.payerId,
-                      )?.name || "saved participant"}
+                    : labels.get(visibleEvent.payerId) || "saved participant"}
                 </Text>
               </View>
               <View style={s.card}>
@@ -694,9 +697,9 @@ export default function AccountEvents(props: AccountEventsProps) {
                           ? "Payment reversed"
                           : "Payment recorded"}{" "}
                         ·{" "}
-                        {participant?.isSelf
-                          ? "You"
-                          : participant?.name || "Participant"}
+                        {participant
+                          ? participantName(participant)
+                          : "Participant"}
                       </Text>
                       <Text style={s.body}>
                         {money(payment.amountMinor, visibleEvent.currency)} ·{" "}

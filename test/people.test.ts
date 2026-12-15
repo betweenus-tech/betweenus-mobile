@@ -240,7 +240,10 @@ function archivedVault(events: Event[]): Vault {
   };
 }
 
-function equalExpense(payerId: string) {
+function equalExpense(
+  payerId: string,
+  participantIds = ["self", "one", "two"],
+) {
   return createLocalEvent(
     {
       currency: "EUR",
@@ -248,13 +251,39 @@ function equalExpense(payerId: string) {
       date: "2026-11-21",
       totalMinor: 3000,
       payerId,
-      participantIds: ["self", "one", "two"],
+      participantIds,
       splitMode: "equal",
       partialPayments: true,
     },
     [person("one"), person("two")],
   );
 }
+
+test("an owner outside the split is owed each outstanding share independently", () => {
+  const people = [person("one"), person("two"), person("unused")];
+  const ledger = (event: Event) => ({
+    ...emptyLedger(),
+    people,
+    vaults: [{ ...archivedVault([event]), archived: false }],
+  });
+  const unpaid = equalExpense("self", ["two", "one"]);
+  const partial = eventPayment(unpaid, "one", 1499);
+  for (const expense of [unpaid, partial]) {
+    assert.equal(hasUnpaidPersonObligation(ledger(expense), "one"), true);
+    assert.throws(
+      () => deleteLocalPerson(ledger(expense), "one"),
+      /Settle all amounts/,
+    );
+    assert.equal(hasUnpaidPersonObligation(ledger(expense), "unused"), false);
+  }
+  const settled = ledger(eventPayment(partial, "one", 1));
+  assert.equal(hasUnpaidPersonObligation(settled, "one"), false);
+  assert.equal(hasUnpaidPersonObligation(settled, "two"), true);
+  assert.deepEqual(deleteLocalPerson(settled, "one").people, people.slice(1));
+  const others = ledger(equalExpense("two", ["one", "two"]));
+  assert.equal(hasUnpaidPersonObligation(others, "one"), false);
+  assert.equal(hasUnpaidPersonObligation(others, "two"), false);
+});
 
 test("deletion checks personal obligations separately by explicit identity and keeps legacy names separate", () => {
   const base: Ledger = {

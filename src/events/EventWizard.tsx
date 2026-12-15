@@ -1,3 +1,4 @@
+import { participantLabels } from "./participantLabels";
 import { WizardProgress } from "../navigation/WizardProgress";
 import { alphabetical, byPersonName } from "../people/order";
 import { controlRadius } from "../appearance/shape";
@@ -299,31 +300,8 @@ function WizardSession({
     }
   }
 
-  const personLabel = (id: string) =>
-    id === "self" ? "You" : (byId.get(id)?.name ?? "Participant");
-  const duplicates = new Map<string, SavedPerson[]>();
-  for (const person of candidates) {
-    const matches = duplicates.get(person.name);
-    if (matches) matches.push(person);
-    else duplicates.set(person.name, [person]);
-  }
-  const personDetail = (id: string) => {
-    const person = byId.get(id);
-    if (!person) return undefined;
-    const matches = duplicates.get(person.name);
-    if (
-      (matches && matches.length > 1) ||
-      person.name.normalize("NFKC").trim().toLocaleLowerCase() === "you"
-    ) {
-      return [
-        person.email || person.phone,
-        `Saved person ${candidates.findIndex((candidate) => candidate.id === id) + 1}`,
-      ]
-        .filter(Boolean)
-        .join(" · ");
-    }
-    return undefined;
-  };
+  const labels = participantLabels(candidates);
+  const personLabel = (id: string) => labels.get(id) ?? "Participant";
   function personRows(group: SavedPerson[]) {
     return (
       <View style={s.list}>
@@ -331,8 +309,7 @@ function WizardSession({
           <React.Fragment key={person.id}>
             {index > 0 && <View style={s.line} />}
             <Selection
-              label={person.name}
-              detail={personDetail(person.id)}
+              label={personLabel(person.id)}
               checked={selected.has(person.id)}
               disabled={locked || (!selected.has(person.id) && count >= 100)}
               onPress={() => togglePerson(person.id)}
@@ -537,7 +514,7 @@ function WizardSession({
                     detail={
                       id === "self" && !draft.includeMe
                         ? "Paying outside the split"
-                        : personDetail(id)
+                        : undefined
                     }
                     checked={draft.payerId === id}
                     disabled={locked}
@@ -595,11 +572,6 @@ function WizardSession({
                           <Text style={s.label}>
                             {personLabel(participantId)}
                           </Text>
-                          {!!personDetail(participantId) && (
-                            <Text style={s.small}>
-                              {personDetail(participantId)}
-                            </Text>
-                          )}
                         </View>
                         <Text style={s.label}>{amountLabel(shareMinor)}</Text>
                       </View>
@@ -638,7 +610,7 @@ function WizardSession({
                         (id) => (
                           <Field
                             key={id}
-                            label={`${personLabel(id)} share (${currency})${personDetail(id) ? ` · ${personDetail(id)}` : ""}`}
+                            label={`${personLabel(id)} share (${currency})`}
                             value={
                               Object.prototype.hasOwnProperty.call(
                                 draft.manualAmounts,

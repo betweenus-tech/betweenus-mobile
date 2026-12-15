@@ -53,6 +53,8 @@ Here `confirmDelete` opens a confirmation. Only show this action for an eligible
 | Currency       | Use the [shared searchable currency page](../../src/currency/SettingsCurrencyField.tsx) for expenses, spaces and main currency. Keep search above the scrolling list. The [rate editor](../../src/currency/CurrencySettings.tsx) can open a compact currency sheet. Keep the pair fixed when editing a saved rate. |
 | On or off      | Use a labelled native switch. Use `switchTrack` when off, `action` when on and `switchThumb` for the thumb.                                                                                                                                                                                                        |
 
+Use the same visible and spoken [participant labels](../../src/events/participantLabels.ts) from selection through payment. Reserve **You** for the owner. Distinguish same-name participants with a contact detail or a number when needed.
+
 ## Interaction and feedback
 
 - **Press.** Shared buttons scale to 0.98. List rows use the `pale` background. Keep the touch area stable.

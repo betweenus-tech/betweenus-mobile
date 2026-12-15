@@ -50,11 +50,7 @@ export default function LedgerOverview({
       </Text>
       <View style={s.balanceCard}>
         <Text style={[s.tag, { color: c.onBalanceMuted }]}>YOUR BALANCE</Text>
-        <BalanceColumns
-          totals={balance}
-          ready={ready}
-          accessibilityPrefix="Ledger"
-        />
+        <BalanceColumns totals={balance} ready={ready} testIDPrefix="ledger" />
         <Text style={s.balanceSmall}>
           {ready && balance.missingCurrencies.length > 0
             ? incompleteLabel(balance.missingCurrencies)

@@ -1,3 +1,4 @@
+import { participantLabels } from "../events/participantLabels";
 import { WizardProgress } from "../navigation/WizardProgress";
 import ExpensePersonPicker from "../people/ExpensePersonPicker";
 import { byPersonName } from "../people/order";
@@ -190,6 +191,11 @@ export default function LedgerHome({
   const paymentCurrency = record ? recordCurrency : vaultCurrency;
   const person = event?.participants.find((p) => p.id === personId);
   const savedPeople = ledger.people || [];
+  const labels = useMemo(
+    () => participantLabels(savedPeople, event?.participants),
+    [savedPeople, event],
+  );
+  const payerLabel = event && labels.get(event.payerId);
   const selectedSavedPerson = savedPeople.find(
     (p) => p.id === path.savedPersonId,
   );
@@ -564,6 +570,11 @@ export default function LedgerHome({
                 !(recordVault?.archived || vault?.archived) && (
                   <ContextAction
                     title="Undo payment"
+                    accessibilityLabel={
+                      targetPersonId
+                        ? `Undo payment · ${labels.get(targetPersonId)}`
+                        : undefined
+                    }
                     icon="arrow-undo-outline"
                     disabled={busy}
                     onPress={() => undo(p.id, targetPersonId)}
@@ -1364,10 +1375,7 @@ export default function LedgerHome({
           busy={busy}
         >
           <Text style={s.body}>
-            {event.date} · Paid by{" "}
-            {event.payerId === "self" && event.splitMode
-              ? "You"
-              : event.participants.find((p) => p.id === event.payerId)?.name}
+            {event.date} · Paid by {payerLabel}
           </Text>
           <View style={[s.card, { backgroundColor: c.pale }]}>
             <BalanceLines
@@ -1399,13 +1407,8 @@ export default function LedgerHome({
           {byPersonName(event.participants).map((p) => (
             <View key={p.id} style={[s.history, { paddingHorizontal: 12 }]}>
               <View style={[s.row, { justifyContent: "space-between" }]}>
-                <Text style={s.cardTitle}>
-                  {p.name}
-                  {!p.isSelf &&
-                  p.name.normalize("NFKC").trim().toLocaleLowerCase() === "you"
-                    ? " · saved person"
-                    : ""}
-                  {p.isSelf && p.name.toLowerCase() !== "you" ? " (you)" : ""}
+                <Text style={[s.cardTitle, { flexShrink: 1 }]}>
+                  {labels.get(p.id)}
                 </Text>
                 <Text style={s.label}>
                   {p.id === event.payerId
@@ -1427,11 +1430,11 @@ export default function LedgerHome({
                     title={
                       event.partialPayments === false
                         ? "Paid"
-                        : `Record payment · ${p.name}`
+                        : `Record payment · ${labels.get(p.id)}`
                     }
                     accessibilityLabel={
                       event.partialPayments === false
-                        ? `Mark ${p.name} paid`
+                        ? `Mark ${p.isSelf ? "your share" : labels.get(p.id)} paid`
                         : undefined
                     }
                     icon="checkmark"
@@ -1457,7 +1460,7 @@ export default function LedgerHome({
               {p.id !== event.payerId && historyFor(event, p.id).length > 0 && (
                 <Disclosure
                   icon="time-outline"
-                  title={`Payment history · ${p.name}`}
+                  title={`Payment history · ${labels.get(p.id)}`}
                   summary={countLabel(
                     historyFor(event, p.id).length,
                     "entry",
@@ -1823,7 +1826,7 @@ export default function LedgerHome({
                 ? record.direction === "lent"
                   ? `Payment from ${record.name}`
                   : `Your payment to ${record.name}`
-                : `${person?.name}${person?.isSelf ? " (you)" : ""} paid ${event?.payerId === "self" && event.splitMode ? "You" : event?.participants.find((p) => p.id === event.payerId)?.name}`}
+                : person && `${labels.get(person.id)} paid ${payerLabel}`}
             </Text>
             <Text style={s.body}>
               Remaining {money(paymentDue, paymentCurrency)}. This records money

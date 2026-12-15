@@ -35,6 +35,7 @@ Use [BalanceColumns](../../src/currency/Amounts.tsx) on the green Home and Share
 
 - Keep **Owed to you** and **You owe** separate. Use green or mint for incoming amounts, rust or peach for outgoing amounts. Reserve red for errors and destructive actions.
 - Use the corresponding `onBalance…` colors on green. Keep zero neutral. Show an em dash while a total is unknown and explain missing rates.
+- Announce each balance direction with the displayed currency and amount, including zero. Announce an unknown amount as unavailable. Keep test selectors separate from spoken labels.
 - Home’s Outstanding groups use the same directions as the totals. Include only open amounts involving the viewer. Keep archived spaces and the payer’s own share out of receivables.
 - Use [money](../../src/currency/model.ts) and [AmountEstimate](../../src/currency/Amounts.tsx) to preserve precision, currency codes and the approximation sign. Keep the original amount visible.
 

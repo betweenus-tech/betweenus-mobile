@@ -1,3 +1,4 @@
+import { participantLabels } from "./participantLabels";
 import { percentageShares, toBasisPoints } from "./percentages";
 import {
   amountToMinor,
@@ -126,6 +127,7 @@ export function previewAllocations(
       errors.push((error as Error).message);
     }
   } else if (draft.splitMode === "manual") {
+    const labels = participantLabels(people);
     for (const participantId of participantIds) {
       const input = Object.prototype.hasOwnProperty.call(
         draft.manualAmounts,
@@ -135,11 +137,7 @@ export function previewAllocations(
         : "";
       const shareMinor = amountToMinor(input, currency, true);
       if (shareMinor === null) {
-        const name =
-          participantId === "self"
-            ? "You"
-            : people.find((person) => person.id === participantId)?.name ||
-              "Participant";
+        const name = labels.get(participantId) ?? "Participant";
         errors.push(
           `${name}: enter a nonnegative share with ${exponent(currency) ? `at most ${exponent(currency)} decimal places` : "no decimal places"} (zero is allowed).`,
         );

@@ -114,9 +114,15 @@ const token = "mock-ledger-access";
     await expect(field("Amount · USD")).toHaveValue("120.50");
     assert.equal((await store.ledger.get(user)).revision, 0);
     await button("Save expense").click();
-    await expect(field("Ledger payable")).toHaveText("USD 120.50");
+    await expect(page.getByTestId("ledger-payable")).toHaveText("USD 120.50");
+    await expect(page.getByTestId("ledger-payable")).toHaveAccessibleName(
+      "You owe, USD 120.50",
+    );
+    await expect(page.getByTestId("ledger-receivable")).toHaveAccessibleName(
+      "Owed to you, USD 0.00",
+    );
     await page.reload();
-    await expect(field("Ledger payable")).toHaveText("USD 120.50");
+    await expect(page.getByTestId("ledger-payable")).toHaveText("USD 120.50");
     await page.getByRole("tab", { name: "People" }).click();
     await button("Add person").click();
     await field("Person name").fill("Someone");
@@ -138,14 +144,15 @@ const token = "mock-ledger-access";
       ),
       null,
     );
-    async function createSpace(kind, name) {
+    async function createSpace(kind, name, members = [/^Someone/]) {
       await page.getByRole("tab", { name: "Home", exact: true }).click();
       await button("Create space").click();
       await page.getByRole("radio", { name: kind }).check();
       await button("Next").click();
       await field("Space name").fill(name);
       await button("Next").click();
-      await page.getByRole("checkbox", { name: /^Someone/ }).check();
+      for (const member of members)
+        await page.getByRole("checkbox", { name: member }).check();
       await button("Save space").click();
     }
     await createSpace("Shared Expenses", "Trip");
@@ -163,7 +170,7 @@ const token = "mock-ledger-access";
     await button("Save expense").click();
     await button("Back to space").click();
     await button("Back to Home").click();
-    await expect(field("Ledger payable")).toHaveText("USD 145.50");
+    await expect(page.getByTestId("ledger-payable")).toHaveText("USD 145.50");
     await createSpace("Recurring Events", "Football");
     await button("Add event").click();
     await field("Event title").fill("Pitch");
@@ -173,7 +180,10 @@ const token = "mock-ledger-access";
     await button("Save event").click();
     await button("Back to space").click();
     await button("Back to Home").click();
-    await expect(field("Ledger receivable")).toHaveText("USD 25.00");
+    await expect(page.getByTestId("ledger-receivable")).toHaveText("USD 25.00");
+    await expect(page.getByTestId("ledger-receivable")).toHaveAccessibleName(
+      "Owed to you, USD 25.00",
+    );
     await page.getByRole("tab", { name: "Spaces" }).click();
     const trip = page.getByRole("button", { name: /Trip/ });
     const football = page.getByRole("button", { name: /Football/ });
@@ -189,9 +199,97 @@ const token = "mock-ledger-access";
     await page.reload();
     await page.getByRole("tab", { name: "Settings" }).click();
     await expect(button("Light")).toHaveAttribute("aria-pressed", "true");
+    // Use contact details to select and pay a specific person even with identical names and amounts.
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.getByRole("tab", { name: "People" }).click();
+    for (const [name, email] of [
+      ["Sam", "one@example.com"],
+      ["Sam", "two@example.com"],
+      ["You", "other@example.com"],
+    ]) {
+      await button("Add person").click();
+      await field("Person name").fill(name);
+      await field("Email · optional").fill(email);
+      await button("Save person").click();
+      await expect(button(`Open saved person ${name}, ${email}`)).toBeVisible();
+    }
+    const directory = (await store.ledger.get(user)).ledger.people;
+    const first = directory.find((p) => p.email === "one@example.com").id;
+    const second = directory.find((p) => p.email === "two@example.com").id;
+    const other = directory.find((p) => p.name === "You").id;
+    const cost = async (title) =>
+      (await store.ledger.get(user)).ledger.vaults
+        .find((v) => v.title === "Coast")
+        .events.find((e) => e.title === title);
+    await createSpace("Shared Expenses", "Coast", [
+      /two@example.com/,
+      /one@example.com/,
+      /other@example.com/,
+    ]);
+    await button("Add expense").click();
+    await field("Expense name").fill("Cab");
+    await field("Total amount (USD)").fill("100");
+    await button("Next").click();
+    await page
+      .getByRole("checkbox", { name: "Sam, two@example.com" })
+      .uncheck();
+    await page.getByRole("checkbox", { name: "Sam, two@example.com" }).check();
+    await page.getByRole("radio", { name: "Sam, one@example.com" }).check();
+    await button("Next").click();
+    await expect(page.getByText(/Paid by Sam, one@example.com/)).toBeVisible();
+    await page.getByRole("radio", { name: "Proportional" }).check();
+    await field("Sam, two@example.com share (%)").fill("40");
+    await field("Sam, one@example.com share (%)").fill("30");
+    await field("You, other@example.com · Saved person 1 share (%)").fill("20");
+    await field("You share (%)").fill("10");
+    await button("Save expense").click();
+    await expect(
+      button("Mark You, other@example.com · Saved person 1 paid"),
+    ).toBeVisible();
+    await expect(button("Mark your share paid")).toBeVisible();
+    const cab = await cost("Cab");
+    assert.equal(cab.payerId, first);
+    assert.deepEqual(cab.shares, {
+      self: 1000,
+      [first]: 3000,
+      [second]: 4000,
+      [other]: 2000,
+    });
+    await button("Back to space").click();
+    await button("Add expense").click();
+    await field("Expense name").fill("Ferry");
+    await field("Total amount (USD)").fill("90");
+    await button("Next").click();
+    await page.getByRole("switch", { name: "Include me" }).uncheck();
+    await button("Next").click();
+    await button("Save expense").click();
+    const markFirst = button("Mark Sam, one@example.com paid");
+    const markSecond = button("Mark Sam, two@example.com paid");
+    await expect(markFirst).toBeVisible();
+    await expect(
+      page.getByText("Sam, one@example.com", { exact: true }).last(),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Sam, two@example.com", { exact: true }).last(),
+    ).toBeVisible();
+    await markSecond.click();
+    await expect(markSecond).toHaveCount(0);
+    await expect(markFirst).toBeVisible();
+    const ferry = await cost("Ferry");
+    assert.equal(ferry.payments[second][0].amountMinor, 3000);
+    assert.equal(ferry.payments[first]?.length ?? 0, 0);
+    await page.getByRole("tab", { name: "People" }).click();
+    await button("Open saved person Sam, two@example.com").click();
+    await expect(button("Delete")).toBeEnabled();
+    await button("Back to People").click();
+    await button("Open saved person You, other@example.com").click();
+    await expect(button("Delete")).toBeDisabled();
+    await expect(
+      page.getByText(/Settle all amounts you owe each other/),
+    ).toBeVisible();
     assert.deepEqual(errors, []);
     console.log(
-      "PASS account ledger server rejection, retry, reload, People, proportional expenses, recurring events and appearance",
+      "PASS account ledger server rejection, retry, reload, People, proportional expenses, recurring events, appearance, participant identity, payment targeting and deletion eligibility",
     );
   } finally {
     await browser.close();

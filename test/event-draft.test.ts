@@ -1,3 +1,4 @@
+import { participantLabels } from "../src/events/participantLabels";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -274,4 +275,74 @@ test("final validation rejects bad title/date/total/mode while accepting exact m
     ).totalMinor,
     1_000_000_000,
   );
+});
+
+test("labels distinguish ambiguous and reserved names without depending on display order", () => {
+  const directory = [
+    person("b", "Sam"),
+    person("a", "Sam"),
+    person("c", "Ｙｏｕ"),
+    person("d", "Chris"),
+    { ...person("e", "SAM"), phone: "555-0100" },
+  ];
+  const labels = participantLabels(directory);
+  assert.deepEqual(participantLabels([...directory].reverse()), labels);
+  assert.notEqual(labels.get("a"), labels.get("b"));
+  assert.match(labels.get("e")!, /^SAM, 555-0100/);
+  assert.equal(labels.get("c"), "Ｙｏｕ, Saved person 1");
+  assert.equal(labels.get("self"), "You");
+  assert.equal(labels.get("d"), "Chris");
+  const snapshots = ["b", "a", "removed"].map((id) => ({
+    id,
+    name: "Sam",
+    isSelf: false,
+  }));
+  const afterEdit = participantLabels(
+    [person("b", "Renamed"), person("a", "Sam")],
+    snapshots,
+  );
+  assert.equal(new Set(snapshots.map(({ id }) => afterEdit.get(id))).size, 3);
+  assert.match(afterEdit.get("b")!, /^Sam,/);
+});
+
+test("reordered percentage fields and equal shares keep their participant IDs", () => {
+  const directory = [
+    person("a", "Sam"),
+    person("b", "Sam"),
+    person("c", "You"),
+  ];
+  for (const selectedPersonIds of [
+    ["a", "b", "c"],
+    ["c", "b", "a"],
+  ]) {
+    const input = draft({
+      amount: "100",
+      selectedPersonIds,
+      payerId: "b",
+      splitMode: "percentage",
+      percentages: { a: "10", b: "20", c: "30", self: "40" },
+    });
+    const event = buildEventSubmission(input, directory);
+    assert.equal(event.payerId, "b");
+    assert.deepEqual(
+      Object.fromEntries(
+        event.allocations!.map(({ participantId, shareMinor }) => [
+          participantId,
+          shareMinor,
+        ]),
+      ),
+      { a: 1000, b: 2000, c: 3000, self: 4000 },
+    );
+    const equal = previewAllocations(
+      { ...input, splitMode: "equal" },
+      directory,
+    );
+    assert.deepEqual(
+      equal.allocations,
+      ["self", ...selectedPersonIds].map((participantId) => ({
+        participantId,
+        shareMinor: 2500,
+      })),
+    );
+  }
 });

@@ -132,7 +132,7 @@ const screenshots = process.env.PEOPLE_SCREENSHOTS || "/tmp";
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
   await page.goto(offlineURL);
-  await expect(page.getByLabel("Offline receivable")).toHaveText("—");
+  await expect(page.getByTestId("ledger-receivable")).toHaveText("—");
   await expect(
     activeText(page, "Incomplete total · Rate needed for AED"),
   ).toBeVisible();

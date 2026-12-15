@@ -187,7 +187,7 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await b("Save payment").click();
   await activeText(page, "Owed to you · AED 60.00", { exact: true }).waitFor();
   await b("Payment history · Player 1").click();
-  await b("Undo payment").last().click();
+  await b("Undo payment · Player 1").last().click();
   await activeText(page, "Owed to you · AED 80.00", { exact: true }).waitFor();
   await b("Back to space").click();
   await b("Add event").click();
@@ -225,7 +225,7 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
     exact: true,
   }).waitFor();
   await b("Payment history · Player 1").click();
-  await b("Undo payment").click();
+  await b("Undo payment · Player 1").click();
   await activeText(page, "Owed to you · AED 30.00", { exact: true }).waitFor();
   await expect(paid).toBeVisible();
   await page.reload();
@@ -242,7 +242,7 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
     .click();
   await tab("Home");
   await page
-    .getByLabel("Offline receivable", { exact: true })
+    .getByTestId("ledger-receivable")
     .filter({ hasText: "AED 0.00" })
     .waitFor();
   const disk = await page.evaluate(() =>
@@ -305,8 +305,8 @@ const url = process.env.WIZARD_OFFLINE_URL || "http://localhost:8099";
   await activeText(page, "Weekly team", { exact: true }).click();
   await expectEarlierBalance("0.00");
   await earlierEvent.click();
-  await b("Payment history · Player 1").click();
-  await b("Undo payment").click();
+  await b(/^Payment history · Player 1, Participant /).click();
+  await b(/^Undo payment · Player 1, Participant /).click();
   await b("Back to space").click();
   await expectEarlierBalance("50.00");
   assert.deepEqual(external, []);

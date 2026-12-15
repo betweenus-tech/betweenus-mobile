@@ -2,6 +2,7 @@ import React from "react";
 import { Text, View } from "react-native";
 import { useUi } from "../offline/ui";
 import {
+  balanceText,
   money,
   type Currency,
   type BalanceRow,
@@ -32,35 +33,39 @@ export function AmountEstimate({
   );
 }
 
-export function totalAmount(totals: Totals, field: keyof Totals["unknown"]) {
-  return totals.unknown[field] ? "—" : money(totals[field], totals.currency);
-}
+const directions = [
+  { field: "receivableMinor", title: "Owed to you", id: "receivable" },
+  { field: "payableMinor", title: "You owe", id: "payable" },
+] as const;
 
 export function BalanceColumns({
   totals,
   ready,
-  accessibilityPrefix,
+  testIDPrefix,
 }: {
   totals: Totals;
   ready: boolean;
-  accessibilityPrefix?: string;
+  testIDPrefix?: string;
 }) {
   const { s, c } = useUi();
   return (
     <View style={[s.row, { alignItems: "flex-start" }]}>
-      {(["receivableMinor", "payableMinor"] as const).map((field) => {
+      {directions.map(({ field, title, id }) => {
         const incoming = field === "receivableMinor";
+        const amount = balanceText(
+          title,
+          ready && !totals.unknown[field] ? totals[field] : null,
+          totals.currency,
+        );
         const color = incoming ? c.onBalanceReceivable : c.onBalancePayable;
         return (
           <View key={field} style={{ gap: 3, flexGrow: 1, maxWidth: "100%" }}>
-            <Text style={s.balanceSmall}>
-              {incoming ? "Owed to you" : "You owe"}
+            <Text aria-hidden style={s.balanceSmall}>
+              {title}
             </Text>
             <Text
-              accessibilityLabel={
-                accessibilityPrefix &&
-                accessibilityPrefix + (incoming ? " receivable" : " payable")
-              }
+              accessibilityLabel={amount.label}
+              testID={testIDPrefix && `${testIDPrefix}-${id}`}
               style={[
                 s.balanceValue,
                 ready &&
@@ -68,7 +73,7 @@ export function BalanceColumns({
                   totals[field] > 0n && { color },
               ]}
             >
-              {ready ? totalAmount(totals, field) : "—"}
+              {amount.value}
             </Text>
           </View>
         );
@@ -80,32 +85,28 @@ export function BalanceColumns({
 export function BalanceLines({
   balance,
   currency,
-  accessibilityPrefix,
+  testIDPrefix,
 }: {
   balance: Omit<BalanceRow, "currency"> & { unknown?: Totals["unknown"] };
   currency: Currency;
-  accessibilityPrefix?: string;
+  testIDPrefix?: string;
 }) {
   const { s, c } = useUi();
   return (
     <>
-      {(["receivableMinor", "payableMinor"] as const).map((field) => {
+      {directions.map(({ field, title, id }) => {
         const incoming = field === "receivableMinor";
-        const amount = balance[field];
-        const unknown = balance.unknown?.[field];
-        const color =
-          unknown || !amount ? c.ink : incoming ? c.accent : c.payable;
+        const minor = balance.unknown?.[field] ? null : balance[field];
+        const amount = balanceText(title, minor, currency);
+        const color = !minor ? c.ink : incoming ? c.accent : c.payable;
         return (
           <Text
             key={field}
-            accessibilityLabel={
-              accessibilityPrefix &&
-              accessibilityPrefix + (incoming ? " receivable" : " payable")
-            }
+            accessibilityLabel={amount.label}
+            testID={testIDPrefix && `${testIDPrefix}-${id}`}
             style={[s.label, { color, flexShrink: 1 }]}
           >
-            {incoming ? "Owed to you" : "You owe"} ·{" "}
-            {unknown ? "—" : money(amount, currency)}
+            {title} · {amount.value}
           </Text>
         );
       })}
@@ -115,10 +116,10 @@ export function BalanceLines({
 
 export function BalanceTotals({
   totals,
-  accessibilityPrefix,
+  testIDPrefix,
 }: {
   totals: Totals;
-  accessibilityPrefix?: string;
+  testIDPrefix?: string;
 }) {
   const { s } = useUi();
   return (
@@ -126,7 +127,7 @@ export function BalanceTotals({
       <BalanceLines
         balance={totals}
         currency={totals.currency}
-        accessibilityPrefix={accessibilityPrefix}
+        testIDPrefix={testIDPrefix}
       />
       {!!totals.missingCurrencies.length && (
         <Text style={s.small} accessibilityRole="status">

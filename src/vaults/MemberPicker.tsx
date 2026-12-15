@@ -1,3 +1,4 @@
+import { participantLabels } from "../events/participantLabels";
 import { alphabetical } from "../people/order";
 import React, { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
@@ -22,11 +23,7 @@ export default function MemberPicker({
   const selected = new Set(selectedIds);
   const [query, setQuery] = useState("");
   const search = query.trim().toLocaleLowerCase();
-  const names = new Map<string, number>();
-  for (const { name } of people) {
-    const key = name.trim().toLocaleLowerCase();
-    names.set(key, (names.get(key) ?? 0) + 1);
-  }
+  const labels = participantLabels(people);
   const rows = alphabetical(
     people.map((person, index) => ({ person, ordinal: index + 1 })),
     ({ person }) => person.name,
@@ -62,22 +59,19 @@ export default function MemberPicker({
           {rows.map(({ person, ordinal }, index) => {
             const checked = selected.has(person.id);
             const blocked = disabled || (!checked && selected.size >= 100);
-            const contact = person.email || person.phone;
-            const nameKey = person.name.trim().toLocaleLowerCase();
-            const description = [
-              contact,
-              !contact || nameKey === "you" || (names.get(nameKey) ?? 0) > 1
-                ? `Saved person ${ordinal}`
-                : null,
-            ]
-              .filter(Boolean)
-              .join(" · ");
+            const name = labels.get(person.id) ?? person.name;
+            const description =
+              name === person.name
+                ? person.email || person.phone || `Saved person ${ordinal}`
+                : undefined;
             return (
               <React.Fragment key={person.id}>
                 {index > 0 && <View style={s.line} />}
                 <Pressable
                   accessibilityRole="checkbox"
-                  accessibilityLabel={`${person.name}, ${description}`}
+                  accessibilityLabel={
+                    description ? `${name}, ${description}` : name
+                  }
                   accessibilityState={{ checked, disabled: blocked }}
                   aria-checked={checked}
                   disabled={blocked}
@@ -97,8 +91,10 @@ export default function MemberPicker({
                   ]}
                 >
                   <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                    <Text style={s.label}>{person.name}</Text>
-                    <Text style={s.small}>{description}</Text>
+                    <Text style={s.label}>{name}</Text>
+                    {!!description && (
+                      <Text style={s.small}>{description}</Text>
+                    )}
                   </View>
                   <Ionicons
                     name={checked ? "checkbox" : "square-outline"}

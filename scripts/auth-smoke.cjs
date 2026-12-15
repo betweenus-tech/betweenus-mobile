@@ -264,6 +264,18 @@ const session = (email) => ({
   await activeText(page, "Approve", { exact: true }).click();
   await openShared();
   await activeText(page, "Alice private debt", { exact: true }).waitFor();
+  await expect(page.getByTestId("shared-receivable")).toHaveAccessibleName(
+    "Owed to you, AED 500.00",
+  );
+  await expect(page.getByTestId("shared-payable")).toHaveAccessibleName(
+    "You owe, AED 0.00",
+  );
+  await expect(page.getByTestId("shared-net")).toHaveAccessibleName(
+    "Net amount to receive, AED 500.00",
+  );
+  await expect(
+    page.getByTestId("private-space-receivable"),
+  ).toHaveAccessibleName("Owed to you, AED 0.00");
   assert.equal(otpRequests, 1);
   const tab = async (name) => {
     await page.getByRole("dialog").waitFor({ state: "hidden" });
@@ -398,6 +410,17 @@ const session = (email) => ({
   await expect
     .poll(() => heldRoute !== null && heldCurrency !== null)
     .toBe(true);
+
+  await expect(page.getByTestId("shared-payable")).toHaveText("—");
+  await expect(page.getByTestId("shared-payable")).toHaveAccessibleName(
+    "You owe, unavailable",
+  );
+  await expect(page.getByTestId("shared-receivable")).toHaveAccessibleName(
+    "Owed to you, unavailable",
+  );
+  await expect(page.getByTestId("shared-net")).toHaveAccessibleName(
+    "Net estimate, unavailable",
+  );
 
   // /me remains gated by the held aggregate request, but sign-out stays available.
   failLogout = true;

@@ -1,3 +1,4 @@
+import { participantLabels } from "../events/participantLabels";
 import React, { useMemo } from "react";
 import { Text, View } from "react-native";
 import { LEGACY_CURRENCY, money } from "../currency/model";
@@ -33,29 +34,11 @@ export default function SharedExpenseDetails({
     [events],
   );
   const names = useMemo(() => {
-    const directory = new Map(people.map((person) => [person.id, person]));
-    const labels = new Map<string, string>();
-    const sameNames = new Map<string, string[]>();
-    for (const expense of events) {
-      for (const person of expense.participants) {
-        if (person.isSelf || labels.has(person.id)) continue;
-        const name = directory.get(person.id)?.name ?? person.name;
-        labels.set(person.id, name);
-        const key = name.trim().toLocaleLowerCase();
-        const ids = sameNames.get(key) ?? [];
-        ids.push(person.id);
-        sameNames.set(key, ids);
-      }
-    }
-    for (const [name, ids] of sameNames) {
-      if (ids.length === 1 && name !== "you") continue;
-      ids.forEach((id, index) => {
-        const person = directory.get(id);
-        const detail = person?.email || person?.phone || `person ${index + 1}`;
-        labels.set(id, `${labels.get(id)} (${detail})`);
-      });
-    }
-    return labels;
+    const saved = new Set(people.map((p) => p.id));
+    const historical = events.flatMap((expense) =>
+      expense.participants.filter((p) => !saved.has(p.id)),
+    );
+    return participantLabels(people, historical);
   }, [events, people]);
   const label = (person: Person) =>
     person.isSelf ? "You" : (names.get(person.id) ?? person.name);

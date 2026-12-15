@@ -131,7 +131,7 @@ async function offline(browser) {
   await expect(
     activeText(page, "Incomplete total · Rate needed for AED"),
   ).toBeVisible();
-  await expect(page.getByLabel("Offline receivable")).toHaveText("—");
+  await expect(page.getByTestId("ledger-receivable")).toHaveText("—");
   await expect(activeText(page, "AED 367.25", { exact: true })).toBeVisible();
   await tab("Settings");
   await expect(button("Main currency, USD US Dollar")).toBeVisible();
@@ -243,7 +243,7 @@ async function offline(browser) {
   await button("Back").click();
   await screenshot("offline-settings", 320, "dark");
   await tab("Home");
-  await expect(page.getByLabel("Offline receivable")).toHaveText("USD 100.00");
+  await expect(page.getByTestId("ledger-receivable")).toHaveText("USD 100.00");
 
   await button("Add personal expense").click();
   await field("Person's name").fill("Jordan");
@@ -252,7 +252,7 @@ async function offline(browser) {
   await tab("Settings");
   await select("Main currency", "AED");
   await tab("Home");
-  await expect(page.getByLabel("Offline receivable")).toHaveText("AED 734.50");
+  await expect(page.getByTestId("ledger-receivable")).toHaveText("AED 734.50");
   await expect(activeText(page, "≈ AED 367.25")).toBeVisible();
   await screenshot("offline-home", 390, "light");
 
@@ -267,7 +267,7 @@ async function offline(browser) {
   await field("1 AED = how many RUB?").fill("25");
   await button("Save rate").click();
   await tab("Home");
-  await expect(page.getByLabel("Offline receivable")).toHaveText(
+  await expect(page.getByTestId("ledger-receivable")).toHaveText(
     "RUB 19,181.25",
   );
   await expect(activeText(page, "≈ RUB 9,181.25")).toBeVisible();
@@ -300,7 +300,7 @@ async function offline(browser) {
   await button("Back to space").click();
   await expect(button("Change space currency")).toHaveCount(0);
   await page.reload();
-  await expect(page.getByLabel("Offline receivable")).toHaveText(
+  await expect(page.getByTestId("ledger-receivable")).toHaveText(
     "RUB 19,181.25",
   );
   await expect(
@@ -477,7 +477,7 @@ async function account(browser) {
   await expect(button("Main currency, USD US Dollar")).toBeEnabled();
   await tab("Home");
   await expect(activeText(page, "≈ USD 100.00")).toBeVisible();
-  await expect(page.getByLabel("Private space receivable")).toHaveText(
+  await expect(page.getByTestId("private-space-receivable")).toHaveText(
     "Owed to you · USD 100.00",
   );
   await screenshot("account-home", 390, "light");
@@ -510,9 +510,7 @@ async function account(browser) {
   await button("Change space currency").click();
   await select("Space currency", "BHD");
   await button("Save currency").click();
-  await expect(
-    activeText(page, /Recurring space\s*· BHD/),
-  ).toBeVisible();
+  await expect(activeText(page, /Recurring space\s*· BHD/)).toBeVisible();
   assert.equal(vault.currency, "BHD");
 
   readFailure = 503;
@@ -523,7 +521,7 @@ async function account(browser) {
       "Account settings unavailable. Showing the last saved currency and rates on this device.",
     ),
   ).toBeVisible();
-  await expect(page.getByLabel("Private space receivable")).toHaveText(
+  await expect(page.getByTestId("private-space-receivable")).toHaveText(
     "Owed to you · AED 367.25",
   );
   await tab("Settings");

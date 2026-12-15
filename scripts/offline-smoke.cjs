@@ -188,9 +188,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   });
   await button("Back to space").click();
   await button("Back to Home").click();
-  await expect(
-    page.getByLabel("Offline receivable", { exact: true }),
-  ).toHaveText("USD 585.00");
+  await expect(page.getByTestId("ledger-receivable")).toHaveText("USD 585.00");
   await expect(groupHeading("Owed to you")).toBeVisible();
   await expect(groupHeading("You owe")).toHaveCount(0);
   await pitchRow.click();
@@ -242,7 +240,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await expectPitchBalance("540.00");
   await pitchRow.click();
   await button("Payment history · Player 1").click();
-  await button("Undo payment").last().click();
+  await button("Undo payment · Player 1").last().click();
   await activeText(page, "Owed to you · USD 565.00", { exact: true }).waitFor();
   await button("Back to space").click();
   await expectPitchBalance("565.00");
@@ -302,7 +300,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
     activeText(page, "Nothing outstanding.", { exact: true }),
   ).toBeVisible();
   await page
-    .getByLabel("Offline receivable", { exact: true })
+    .getByTestId("ledger-receivable")
     .filter({ hasText: "USD 0.00" })
     .waitFor();
   await tab("Spaces");
@@ -397,7 +395,7 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   });
   await tab("Home");
   await page
-    .getByLabel("Offline receivable", { exact: true })
+    .getByTestId("ledger-receivable")
     .filter({ hasText: "USD 75.00" })
     .waitFor();
   await expect(groupHeading("Owed to you")).toBeVisible();
@@ -424,12 +422,12 @@ const width = Number(process.env.OFFLINE_TEST_WIDTH || 430);
   await button("Switch mode").click();
   await button("Use offline — free").click();
   await page
-    .getByLabel("Offline receivable", { exact: true })
+    .getByTestId("ledger-receivable")
     .filter({ hasText: "USD 75.00" })
     .waitFor();
   await page.reload();
   await page
-    .getByLabel("Offline receivable", { exact: true })
+    .getByTestId("ledger-receivable")
     .filter({ hasText: "USD 75.00" })
     .waitFor();
   await tab("People");

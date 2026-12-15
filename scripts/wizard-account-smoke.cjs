@@ -383,7 +383,7 @@ const money = (value) =>
   await tab("Home");
   const privateBalance = (await api("/v1/vault-balances")).balances[0],
     confirmed = (await api("/v1/balances")).balances[0];
-  await expect(page.getByLabel("Private space receivable")).toHaveText(
+  await expect(page.getByTestId("private-space-receivable")).toHaveText(
     "Owed to you · —",
   );
   await b("Private balances by currency").click();
@@ -401,7 +401,7 @@ const money = (value) =>
   await expect(b("Main currency, AED UAE Dirham")).toBeEnabled();
   await tab("Home");
   await page
-    .getByLabel("Private space receivable", { exact: true })
+    .getByTestId("private-space-receivable")
     .filter({ hasText: money(privateBalance.receivableMinor) })
     .waitFor();
   assert.ok(confirmed.receivableMinor >= 5000);
