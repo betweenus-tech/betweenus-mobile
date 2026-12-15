@@ -1,3 +1,4 @@
+import { byPersonName } from "./order";
 import { StackPage } from "../navigation/StackPage";
 import React, { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
@@ -49,7 +50,9 @@ export default function PersonEditor({
   const [selecting, setSelecting] = useState(false),
     [message, setMessage] = useState("");
   const generation = useRef(0);
-  const matches = contact ? matchingSavedPeople(contact, people) : [];
+  const matches = contact
+    ? byPersonName(matchingSavedPeople(contact, people))
+    : [];
   const choosingMatch = matches.length > 0 && !addSeparately;
   const checkingDirectory = !!contact && !!contactDirectoryStatus;
   const showingEditor = !choosingMatch && !checkingDirectory;
@@ -117,8 +120,7 @@ export default function PersonEditor({
       {showingEditor && (
         <>
           <Text style={s.body}>
-            A name is enough. Optional contact details stay in the mode you are
-            using. Nothing is sent to this person.
+            Only a name is required. Adding someone won’t send an invitation.
           </Text>
           {!!note && <Text style={s.small}>{note}</Text>}
         </>
@@ -132,7 +134,7 @@ export default function PersonEditor({
           </Text>
           {!contactDirectoryStatus.loading && (
             <Button
-              title="Retry saved people"
+              title="Reload people"
               secondary
               disabled={busy}
               onPress={contactDirectoryStatus.retry}
@@ -207,8 +209,7 @@ export default function PersonEditor({
         <>
           {contact && !message && (
             <Text accessibilityRole="status" style={s.body}>
-              Review this contact. Edit or clear the optional details before
-              saving.
+              Choose which contact details to keep.
             </Text>
           )}
           <Field
@@ -265,9 +266,8 @@ export default function PersonEditor({
             </>
           )}
           <Text style={s.small}>
-            Only your selected name and at most one email/phone are saved.
-            Device contact IDs, photos and the address book are never stored or
-            uploaded.
+            Only the name, email and phone you choose are saved. Your address
+            book, contact IDs and photos stay private.
           </Text>
           {!!error && (
             <Text accessibilityRole="alert" style={s.error}>

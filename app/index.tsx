@@ -85,7 +85,7 @@ export default function Home() {
         </View>
         <View style={{ gap: 6 }}>
           <Text accessibilityRole="header" style={s.title}>
-            Choose how to use BetweenUs
+            How would you like to start?
           </Text>
           <Text style={s.body}>
             Offline and account records are kept separately.
@@ -103,10 +103,10 @@ export default function Home() {
           <View style={s.line} />
           <NavigationRow
             icon="people-outline"
-            title="Use account mode"
-            accessibilityLabel="Use account mode"
-            accessibilityHint="Share debt requests for confirmation. Requires email sign-in and internet."
-            subtitle="Share debt requests for confirmation. Requires email sign-in and internet."
+            title="Continue with an account"
+            accessibilityLabel="Continue with an account"
+            accessibilityHint="Sign in with email to send and confirm debt requests online."
+            subtitle="Sign in with email to send and confirm debt requests online."
             onPress={() => void choose("account")}
           />
         </View>

@@ -1,3 +1,4 @@
+import { controlRadius } from "../appearance/shape";
 import { Ionicons } from "@expo/vector-icons";
 import GlassBackdrop from "../appearance/GlassBackdrop";
 import { palettes, type ThemeColors } from "../appearance/colors";
@@ -9,6 +10,7 @@ import {
   Text,
   TextInput,
   TextInputProps,
+  useWindowDimensions,
   View,
 } from "react-native";
 export function Button({
@@ -44,7 +46,7 @@ export function Button({
       ]}
     >
       <GlassBackdrop
-        radius={large ? 28 : 24}
+        radius={controlRadius}
         disabled={disabled}
         tint={destructive ? c.errorSurface : secondary ? undefined : c.action}
       />
@@ -62,6 +64,25 @@ export function Button({
   );
 }
 type IconName = keyof typeof Ionicons.glyphMap;
+
+export function RowIcon({ name }: { name: IconName }) {
+  const { c } = useUi();
+  return (
+    <View
+      aria-hidden
+      style={{
+        width: 34,
+        height: 34,
+        borderRadius: 11,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: c.selected,
+      }}
+    >
+      <Ionicons aria-hidden name={name} size={20} color={c.accent} />
+    </View>
+  );
+}
 
 export function ContextAction({
   title,
@@ -94,7 +115,7 @@ export function ContextAction({
       ]}
     >
       <GlassBackdrop
-        radius={24}
+        radius={controlRadius}
         disabled={disabled}
         tint={danger ? c.errorSurface : undefined}
       />
@@ -124,6 +145,8 @@ export function NavigationRow({
   icon?: IconName;
 }) {
   const { c, s } = useUi();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 360;
   return (
     <Pressable
       accessibilityRole="button"
@@ -138,11 +161,16 @@ export function NavigationRow({
         disabled && { opacity: 0.5 },
       ]}
     >
-      {icon && <Ionicons aria-hidden name={icon} color={c.accent} size={20} />}
+      {icon && !compact && <RowIcon name={icon} />}
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-        <Text numberOfLines={2} style={s.cardTitle}>
-          {title}
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          {icon && compact && (
+            <Ionicons aria-hidden name={icon} size={16} color={c.accent} />
+          )}
+          <Text numberOfLines={2} style={[s.cardTitle, { flexShrink: 1 }]}>
+            {title}
+          </Text>
+        </View>
         {typeof subtitle === "string" ? (
           <Text style={s.small}>{subtitle}</Text>
         ) : (
@@ -164,12 +192,14 @@ export function NavigationRow({
 }
 
 export function Disclosure({
+  icon,
   title,
   summary,
   children,
   defaultExpanded = false,
 }: {
   title: string;
+  icon?: IconName;
   summary?: string;
   children: React.ReactNode;
   defaultExpanded?: boolean;
@@ -189,6 +219,7 @@ export function Disclosure({
           pressed && { backgroundColor: c.pale },
         ]}
       >
+        {icon && <RowIcon name={icon} />}
         <View style={{ flex: 1, gap: 3 }}>
           <Text style={s.cardTitle}>{title}</Text>
           {summary && <Text style={s.small}>{summary}</Text>}
@@ -226,6 +257,7 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
   );
 }
 export function Choice({
+  icon,
   title,
   active,
   disabled = false,
@@ -233,6 +265,7 @@ export function Choice({
 }: {
   title: string;
   active: boolean;
+  icon?: IconName;
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -251,10 +284,18 @@ export function Choice({
       ]}
     >
       <GlassBackdrop
-        radius={22}
+        radius={controlRadius}
         disabled={disabled}
         tint={active ? c.action : undefined}
       />
+      {icon && (
+        <Ionicons
+          aria-hidden
+          name={icon}
+          size={18}
+          color={active ? c.onAction : c.accent}
+        />
+      )}
       <Text
         style={{ fontWeight: "600", color: active ? c.onAction : c.accent }}
       >
@@ -360,7 +401,7 @@ function createUiStyles(c: ThemeColors) {
       backgroundColor: c.surface,
       borderWidth: 1,
       borderColor: c.inputBorder,
-      borderRadius: 16,
+      borderRadius: controlRadius,
       padding: 15,
       fontSize: 16,
       color: c.ink,
@@ -370,13 +411,16 @@ function createUiStyles(c: ThemeColors) {
       minHeight: 48,
       justifyContent: "center",
       padding: 16,
-      borderRadius: 24,
+      borderRadius: controlRadius,
       alignItems: "center",
     },
     buttonText: { color: c.onAction, fontSize: 14, fontWeight: "600" },
     pressed: { transform: [{ scale: 0.98 }] },
     choice: {
-      borderRadius: 22,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      borderRadius: controlRadius,
       justifyContent: "center",
       paddingVertical: 12,
       paddingHorizontal: 15,
@@ -390,12 +434,12 @@ function createUiStyles(c: ThemeColors) {
       gap: 6,
       paddingHorizontal: 14,
       paddingVertical: 8,
-      borderRadius: 24,
+      borderRadius: controlRadius,
     },
     list: {
       borderWidth: 1,
       borderColor: c.line,
-      borderRadius: 24,
+      borderRadius: controlRadius,
       backgroundColor: c.surface,
       overflow: "hidden",
     },

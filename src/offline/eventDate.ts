@@ -1,5 +1,6 @@
 import { validDate } from "./model";
 export type EventDateFieldProps = {
+  label?: string;
   value: string;
   onChange: (value: string) => void;
   onEditingChange?: (editing: boolean) => void;
@@ -27,4 +28,26 @@ export function selectedCalendarDate(date?: Date): string | null {
   } catch {
     return null;
   }
+}
+
+export const weekdays = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+export function suggestedEventDate(
+  weekday: number | undefined,
+  existingDates: string[],
+  now = new Date(),
+) {
+  if (weekday === undefined) return localCalendarDate(now);
+  const date = pickerDate(localCalendarDate(now));
+  date.setDate(date.getDate() + ((weekday - date.getDay() + 7) % 7));
+  const used = new Set(existingDates);
+  while (used.has(localCalendarDate(date))) date.setDate(date.getDate() + 7);
+  return localCalendarDate(date);
 }

@@ -4,6 +4,7 @@ import { createLocalEvent } from "../src/events/local";
 import {
   createEvent,
   eventBalances,
+  sharedExpenseBalances,
   eventPayment,
   eventRemaining,
   eventUndo,
@@ -160,7 +161,7 @@ test("v1/v2 read-only migration preserves legacy event bytes, balances and archi
   const before = JSON.stringify(old.vaults),
     balance = totals(old);
   const migrated = migrateLedger(old);
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.equal(JSON.stringify(old.vaults), before);
   assert.deepEqual(migrated.vaults[0], {
     ...old.vaults[0],
@@ -172,7 +173,7 @@ test("v1/v2 read-only migration preserves legacy event bytes, balances and archi
   assert.equal(eventBalances(migrated.vaults[0].events[0]).payableMinor, 51);
   assert.equal(migrated.vaults[0].memberIds, undefined);
   const v1 = migrateLedger({ ...old, version: 1, people: undefined });
-  assert.equal(v1.version, 4);
+  assert.equal(v1.version, 5);
   assert.deepEqual(v1.people, []);
   let disk = JSON.stringify(old),
     fail = true;
@@ -204,7 +205,7 @@ test("v1/v2 read-only migration preserves legacy event bytes, balances and archi
   assert.equal(JSON.parse(disk).version, 2);
   fail = false;
   await store.commit((current) => ({ ...current, records: [] }));
-  assert.equal(JSON.parse(disk).version, 4);
+  assert.equal(JSON.parse(disk).version, 5);
   assert.deepEqual(JSON.parse(disk).vaults, migrated.vaults);
 });
 
@@ -240,4 +241,49 @@ test("full-only events settle the current remaining share and preserve earlier p
     [15, 19, -19],
   );
   assert.doesNotThrow(() => validateLedger(ledger(corrected)));
+});
+
+test("shared expenses offset only opposite obligations between the same people", () => {
+  const purchase = createLocalEvent(
+    input({
+      participantIds: ["self", "a"],
+      totalMinor: 1000000,
+      partialPayments: true,
+    }),
+    people,
+  );
+  const repair = createLocalEvent(
+    input({ participantIds: ["self", "a"], totalMinor: 200000, payerId: "a" }),
+    people,
+  );
+  const third = createLocalEvent(
+    input({ participantIds: ["a", "b"], totalMinor: 10000, payerId: "b" }),
+    people,
+  );
+  function lines(events: (typeof purchase)[]) {
+    return sharedExpenseBalances(events).map(
+      ({ debtor, creditor, amountMinor }) => [
+        debtor.id,
+        creditor.id,
+        amountMinor,
+      ],
+    );
+  }
+  assert.deepEqual(lines([purchase, repair, third]), [
+    ["a", "self", 400000n],
+    ["a", "b", 5000n],
+  ]);
+  const paid = eventPayment(purchase, "a", 400000);
+  assert.deepEqual(lines([paid, repair]), []);
+  const extra = eventPayment(paid, "a", 1);
+  assert.deepEqual(lines([extra, repair]), [["self", "a", 1n]]);
+  assert.deepEqual(
+    lines([eventUndo(extra, "a", extra.payments.a[1].id), repair]),
+    [],
+  );
+  const outside = createLocalEvent(
+    input({ participantIds: ["a"], totalMinor: 13000 }),
+    people,
+  );
+  assert.deepEqual(lines([outside]), [["a", "self", 13000n]]);
 });

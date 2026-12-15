@@ -139,7 +139,7 @@ async function offline(browser) {
     page.getByRole("heading", { name: "Settings", exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: "Vault", exact: true }),
+    page.getByRole("heading", { name: "Money", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "General", exact: true }),
@@ -245,10 +245,10 @@ async function offline(browser) {
   await tab("Home");
   await expect(page.getByLabel("Offline receivable")).toHaveText("USD 100.00");
 
-  await button("Add debt").click();
+  await button("Add personal expense").click();
   await field("Person's name").fill("Jordan");
   await field("Amount · USD").fill("100");
-  await button("Save personal record").click();
+  await button("Save expense").click();
   await tab("Settings");
   await select("Main currency", "AED");
   await tab("Home");
@@ -273,31 +273,32 @@ async function offline(browser) {
   await expect(activeText(page, "≈ RUB 9,181.25")).toBeVisible();
   await expect(activeText(page, "≈ RUB 10,000.00")).toBeVisible();
 
-  await button("Create vault").click();
-  await field("Vault name").fill("Dinner");
-  await select("Vault currency", "JPY");
+  await button("Create space").click();
+  await page.getByRole("radio", { name: "Shared Expenses" }).check();
+  await button("Next").click();
+  await field("Space name").fill("Dinner");
+  await select("Space currency", "JPY");
+  await button("Next").click();
   await page.getByRole("checkbox", { name: /^Pat/ }).click();
-  await button("Save vault").click();
+  await button("Save space").click();
   await expect(
-    activeText(page, "Temporary · JPY", { exact: true }),
+    activeText(page, "Shared Expenses · JPY", { exact: true }),
   ).toBeVisible();
-  await button("Vault settings").click();
-  await button("Change vault currency").click();
-  await select("Vault currency", "BHD");
+  await button("Change space currency").click();
+  await select("Space currency", "BHD");
   await button("Save currency").click();
   await expect(
-    activeText(page, "Temporary · BHD", { exact: true }),
+    activeText(page, "Shared Expenses · BHD", { exact: true }),
   ).toBeVisible();
-  await button("Add event expense").click();
-  await field("Event title").fill("Dessert");
+  await button("Add expense").click();
+  await field("Expense name").fill("Dessert");
   await field("Total amount (BHD)").fill("1.001");
   await button("Next").click();
   await button("Next").click();
-  await button("Save event").click();
+  await button("Save expense").click();
   await expect(activeText(page, "Owed to you · BHD 0.500")).toBeVisible();
-  await button("Back to vault").click();
-  await button("Vault settings").click();
-  await expect(button("Change vault currency")).toHaveCount(0);
+  await button("Back to space").click();
+  await expect(button("Change space currency")).toHaveCount(0);
   await page.reload();
   await expect(page.getByLabel("Offline receivable")).toHaveText(
     "RUB 19,181.25",
@@ -309,7 +310,7 @@ async function offline(browser) {
     (key) => JSON.parse(localStorage.getItem(key)),
     ledgerKey,
   );
-  assert.equal(ledger.version, 4);
+  assert.equal(ledger.version, 5);
   assert.deepEqual(
     ledger.records.find((record) => record.id === old.id),
     { ...old, currency: "AED" },
@@ -476,7 +477,7 @@ async function account(browser) {
   await expect(button("Main currency, USD US Dollar")).toBeEnabled();
   await tab("Home");
   await expect(activeText(page, "≈ USD 100.00")).toBeVisible();
-  await expect(page.getByLabel("Private vault receivable")).toHaveText(
+  await expect(page.getByLabel("Private space receivable")).toHaveText(
     "Owed to you · USD 100.00",
   );
   await screenshot("account-home", 390, "light");
@@ -504,17 +505,13 @@ async function account(browser) {
     activeText(page, "Incomplete total · Rate needed for JPY"),
   ).toHaveCount(0);
 
-  await tab("Vaults");
+  await tab("Spaces");
   await button("Open Trip").click();
-  await button("Vault settings").click();
-  await button("Change vault currency").click();
-  await select("Vault currency", "BHD");
+  await button("Change space currency").click();
+  await select("Space currency", "BHD");
   await button("Save currency").click();
   await expect(
-    activeText(
-      page,
-      /(?:Temporary · BHD|Vault currency · BHD|Active · BHD|BHD · Active)/,
-    ),
+    activeText(page, /Recurring space\s*· BHD/),
   ).toBeVisible();
   assert.equal(vault.currency, "BHD");
 
@@ -526,7 +523,7 @@ async function account(browser) {
       "Account settings unavailable. Showing the last saved currency and rates on this device.",
     ),
   ).toBeVisible();
-  await expect(page.getByLabel("Private vault receivable")).toHaveText(
+  await expect(page.getByLabel("Private space receivable")).toHaveText(
     "Owed to you · AED 367.25",
   );
   await tab("Settings");
@@ -548,7 +545,7 @@ async function account(browser) {
     await offline(browser);
     await account(browser);
     console.log(
-      `PASS local currency persistence, precise converted totals, locked vault currency, account cache, failed saves, and phone screenshots in ${output}`,
+      `PASS local currency persistence, precise converted totals, locked space currency, account cache, failed saves, and phone screenshots in ${output}`,
     );
   } finally {
     await browser.close();

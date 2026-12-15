@@ -189,6 +189,7 @@ export function CurrencyRow({
   return (
     <View style={[s.list, compact && { flex: 1 }]}>
       <NavigationRow
+        icon={compact ? undefined : "cash-outline"}
         title={label}
         subtitle={compact ? value : `${value} · ${currencyName(value)}`}
         accessibilityLabel={`${label}, ${value} ${currencyName(value)}`}

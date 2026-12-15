@@ -1,34 +1,50 @@
 import React from "react";
 import { Text, View } from "react-native";
-import type { Ledger, LocalRecord, Vault } from "./model";
-import { recordBalanceRows, vaultBalanceRows } from "./model";
-import type { createValuation } from "../currency/model";
-import { incompleteLabel, totalAmount } from "../currency/Amounts";
-import { ContextAction, useUi } from "./ui";
+import { homeOutstanding, type Ledger } from "./model";
+import { money, type createValuation } from "../currency/model";
+import {
+  AmountEstimate,
+  incompleteLabel,
+  totalAmount,
+} from "../currency/Amounts";
+import { alphabetical } from "../people/order";
+import { ContextAction, NavigationRow, useUi } from "./ui";
 export default function OfflineOverview({
   ledger,
   valuation,
   ready,
   busy,
   onCreateVault,
-  onVaults,
-  recordRow,
-  vaultRow,
+  onEvent,
+  onRecord,
 }: {
   ledger: Ledger;
   valuation: ReturnType<typeof createValuation>;
   ready: boolean;
   busy: boolean;
   onCreateVault: () => void;
-  onVaults: () => void;
-  recordRow: (r: LocalRecord) => React.ReactNode;
-  vaultRow: (v: Vault) => React.ReactNode;
+  onEvent: (vaultId: string, eventId: string) => void;
+  onRecord: (recordId: string) => void;
 }) {
   const { c, s } = useUi();
-  const balance = valuation.balances([
-    ...recordBalanceRows(ledger.records),
-    ...vaultBalanceRows(ledger.vaults.filter((vault) => !vault.archived)),
-  ]);
+  const outstanding = React.useMemo(() => homeOutstanding(ledger), [ledger]);
+  const balance = valuation.balances(outstanding);
+  const groups = [
+    {
+      field: "receivableMinor",
+      label: "Owed to you",
+      accessibilityLabel: "Offline receivable",
+      tint: c.onBalanceReceivable,
+      ink: c.accent,
+    },
+    {
+      field: "payableMinor",
+      label: "You owe",
+      accessibilityLabel: "Offline payable",
+      tint: c.onBalancePayable,
+      ink: c.payable,
+    },
+  ] as const;
   return (
     <>
       <Text accessibilityRole="header" style={s.title}>
@@ -45,88 +61,139 @@ export default function OfflineOverview({
           },
         ]}
       >
-        <Text style={[s.tag, { color: c.onBalanceMuted }]}>
-          REMAINING ON YOUR RECORDS
-        </Text>
+        <Text style={[s.tag, { color: c.onBalanceMuted }]}>YOUR BALANCE</Text>
         <View style={[s.row, { alignItems: "flex-start" }]}>
-          <View style={{ gap: 3, flexGrow: 1 }}>
-            <Text style={{ color: c.onBalanceMuted, fontSize: 12 }}>
-              Owed to you
-            </Text>
-            <Text
-              accessibilityLabel="Offline receivable"
-              style={{ fontSize: 24, fontWeight: "600", color: c.onBalance }}
-            >
-              {ready ? totalAmount(balance, "receivableMinor") : "—"}
-            </Text>
-          </View>
-          <View style={{ gap: 3, flexGrow: 1 }}>
-            <Text style={{ color: c.onBalanceMuted, fontSize: 12 }}>
-              You owe
-            </Text>
-            <Text
-              style={{ fontSize: 24, fontWeight: "600", color: c.onBalance }}
-            >
-              {ready ? totalAmount(balance, "payableMinor") : "—"}
-            </Text>
-          </View>
+          {groups.map(({ field, label, accessibilityLabel, tint }) => (
+            <View key={field} style={{ gap: 3, flexGrow: 1 }}>
+              <Text style={{ color: c.onBalanceMuted, fontSize: 12 }}>
+                {label}
+              </Text>
+              <Text
+                accessibilityLabel={accessibilityLabel}
+                style={{
+                  fontSize: 24,
+                  fontWeight: "600",
+                  color: balance[field] > 0n ? tint : c.onBalance,
+                }}
+              >
+                {ready ? totalAmount(balance, field) : "—"}
+              </Text>
+            </View>
+          ))}
         </View>
         <Text style={{ fontSize: 11, lineHeight: 17, color: c.onBalanceMuted }}>
           {ready && balance.missingCurrencies.length > 0
             ? incompleteLabel(balance.missingCurrencies)
-            : "Personal records and active vaults · Estimated using saved rates"}
+            : "Includes personal expenses and active spaces. Uses your saved exchange rates."}
         </Text>
       </View>
       <View style={s.rowBetween}>
         <Text accessibilityRole="header" style={[s.section, { flexShrink: 1 }]}>
-          Recent records
-        </Text>
-      </View>
-      {ledger.records.length > 0 ? (
-        <View style={s.list}>
-          {ledger.records.slice(0, 3).map((record, index) => (
-            <React.Fragment key={record.id}>
-              {index > 0 && <View style={s.line} />}
-              {recordRow(record)}
-            </React.Fragment>
-          ))}
-        </View>
-      ) : (
-        <Text style={s.body}>
-          No personal records yet. Add money you lent or borrowed.
-        </Text>
-      )}
-      <View style={s.rowBetween}>
-        <Text accessibilityRole="header" style={[s.section, { flexShrink: 1 }]}>
-          Your vaults
+          Outstanding
         </Text>
         <ContextAction
-          title="Create vault"
+          title="Create space"
           icon="add"
           disabled={!ready || busy}
           onPress={onCreateVault}
         />
       </View>
-      {ledger.vaults.some((vault) => !vault.archived) && (
-        <View style={s.list}>
-          {ledger.vaults
-            .filter((vault) => !vault.archived)
-            .slice(0, 2)
-            .map((vault, index) => (
-              <React.Fragment key={vault.id}>
-                {index > 0 && <View style={s.line} />}
-                {vaultRow(vault)}
-              </React.Fragment>
-            ))}
-        </View>
-      )}
-      <ContextAction
-        title="View all vaults"
-        icon="arrow-forward"
-        onPress={onVaults}
-      />
-      {!ledger.vaults.some((v) => !v.archived) && (
-        <Text style={s.body}>No active vaults yet.</Text>
+      {groups.map(({ field, label, tint, ink }) => {
+        const rows = outstanding.filter((item) => item[field] > 0);
+        if (!rows.length) return null;
+        const borrowed = field === "payableMinor";
+        return (
+          <View key={field} style={{ gap: 8 }}>
+            <View style={[s.row, { gap: 8 }]}>
+              <View
+                aria-hidden
+                style={{
+                  width: 4,
+                  height: 16,
+                  borderRadius: 2,
+                  backgroundColor: tint,
+                }}
+              />
+              <Text
+                accessibilityRole="header"
+                style={[s.cardTitle, { color: ink }]}
+              >
+                {label}
+              </Text>
+            </View>
+            <View style={s.list}>
+              {rows.map((item, index) => {
+                const amount = item[field];
+                const names = alphabetical(item.counterparties, (name) => name);
+                const who = borrowed
+                  ? `You owe ${names[0]}`
+                  : names.length === 1
+                    ? `${names[0]} owes you`
+                    : names.length === 2
+                      ? `${names[0]} and ${names[1]} owe you`
+                      : `${names[0]} and ${names.length - 1} others owe you`;
+                return (
+                  <React.Fragment key={item.id}>
+                    {index > 0 && <View style={s.line} />}
+                    <NavigationRow
+                      icon={
+                        item.source === "event"
+                          ? "calendar-outline"
+                          : "receipt-outline"
+                      }
+                      title={item.title}
+                      subtitle={
+                        <>
+                          {item.source !== "record" && (
+                            <Text style={[s.label, { color: ink }]}>{who}</Text>
+                          )}
+                          <Text style={s.small}>
+                            {item.spaceName} · {item.date}
+                          </Text>
+                          {item.source === "record" && !!item.note && (
+                            <Text numberOfLines={1} style={s.small}>
+                              {item.note}
+                            </Text>
+                          )}
+                        </>
+                      }
+                      trailing={
+                        <>
+                          {item.source === "record" && (
+                            <Text style={[s.small, { color: ink }]}>
+                              {borrowed ? "You owe" : "Owes you"}
+                            </Text>
+                          )}
+                          <Text
+                            style={[
+                              s.label,
+                              { color: ink, textAlign: "right" },
+                            ]}
+                          >
+                            {money(amount, item.currency)}
+                          </Text>
+                          <AmountEstimate
+                            minor={amount}
+                            currency={item.currency}
+                            valuation={valuation}
+                          />
+                        </>
+                      }
+                      onPress={() =>
+                        item.source === "record"
+                          ? onRecord(item.id)
+                          : onEvent(item.vaultId, item.id)
+                      }
+                    />
+                  </React.Fragment>
+                );
+              })}
+            </View>
+          </View>
+        );
+      })}
+      {ready && outstanding.length === 0 && (
+        <Text style={s.body}>Nothing outstanding.</Text>
       )}
     </>
   );

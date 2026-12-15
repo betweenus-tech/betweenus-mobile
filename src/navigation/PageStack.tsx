@@ -14,12 +14,19 @@ import {
   Animated,
   BackHandler,
   Easing,
+  I18nManager,
+  KeyboardAvoidingView,
   Platform,
   StyleSheet,
   useWindowDimensions,
   View,
 } from "react-native";
-import { ScreenStack, ScreenStackItem } from "react-native-screens";
+import { useKeyboardVisible } from "./useKeyboardVisible";
+import {
+  ScreenStack,
+  ScreenStackItem,
+  useTransitionProgress,
+} from "react-native-screens";
 import { useAppearance } from "../appearance/AppearanceProvider";
 
 type Page = {
@@ -28,10 +35,13 @@ type Page = {
   onBack: () => void;
   busy: boolean;
   kind: "detail" | "form";
+  iosSheet: boolean;
   leaving: boolean;
 };
 const nativeNavigation = Platform.OS === "ios";
 const hiddenHeader = { hidden: true };
+// Detents use the available sheet height after UIKit reserves space above the presenting screen.
+const formSheetDetents = [0.98];
 type Stack = {
   show: (page: Omit<Page, "leaving">) => void;
   pop: (id: string) => void;
@@ -50,6 +60,7 @@ export function PageSlot({
   visible,
   onBack,
   kind = "form",
+  iosSheet = false,
   busy = false,
   children,
 }: {
@@ -57,13 +68,15 @@ export function PageSlot({
   onBack: () => void;
   busy?: boolean;
   kind?: Page["kind"];
+  iosSheet?: boolean;
   children: React.ReactNode;
 }) {
   const id = useId();
   const stack = usePageStack();
   useLayoutEffect(() => {
-    if (visible) stack.show({ id, content: children, onBack, busy, kind });
-  }, [id, visible, stack, children, onBack, busy, kind]);
+    if (visible)
+      stack.show({ id, content: children, onBack, busy, kind, iosSheet });
+  }, [id, visible, stack, children, onBack, busy, kind, iosSheet]);
   useLayoutEffect(() => {
     if (visible) return () => stack.pop(id);
   }, [id, visible, stack]);
@@ -122,7 +135,6 @@ function SlidingPage({
   finish: (id: string) => void;
 }) {
   const { colors } = useAppearance();
-  const dockHeight = useContext(DockHeight);
   const { id, leaving } = page;
   const finishPop = useCallback(() => finish(id), [id, finish]);
   const slide = useSlide(
@@ -146,14 +158,7 @@ function SlidingPage({
         slide,
       ]}
     >
-      <View
-        style={{
-          flex: 1,
-          marginBottom: page.kind === "detail" ? dockHeight : 0,
-        }}
-      >
-        {page.content}
-      </View>
+      {page.content}
     </Animated.View>
   );
 }
@@ -220,6 +225,7 @@ export function PageStack({ children }: { children: React.ReactNode }) {
 }
 
 type PageStackProps = {
+  slideRoot: boolean;
   pages: Page[];
   reduceMotion: boolean;
   children: React.ReactNode;
@@ -231,59 +237,61 @@ const ViewportContext = createContext<{
   finish: (id: string) => void;
 } | null>(null);
 
-const DockHeight = createContext(0);
+export function useTabBarState() {
+  const state = useContext(ViewportContext);
+  if (!state) throw new Error("PageStack is required");
+  return {
+    reduceMotion: state.reduceMotion,
+    saving: state.pages.some((page) => !page.leaving && page.busy),
+    editing: state.pages.some((page) => !page.leaving && page.kind === "form"),
+  };
+}
 
 export function PageViewport({
+  slideRoot,
   children,
   tabs,
+  insideSheet = false,
 }: {
   children: React.ReactNode;
   tabs: React.ReactNode;
+  insideSheet?: boolean;
+  slideRoot: boolean;
 }) {
+  const keyboardVisible = useKeyboardVisible();
+
   const state = useContext(ViewportContext);
-  const [dockHeight, setDockHeight] = useState(0);
   if (!state) throw new Error("PageStack is required");
   const { pages, reduceMotion, finish } = state;
-  const showTabs = pages.at(-1)?.kind !== "form";
-  const root = (
-    <View style={{ flex: 1, marginBottom: dockHeight }}>{children}</View>
-  );
+  const sheetPresented =
+    nativeNavigation && pages.some((page) => page.iosSheet);
   return (
-    <DockHeight.Provider value={dockHeight}>
-      <View style={{ flex: 1 }}>
-        {nativeNavigation ? (
-          <IOSPages pages={pages} reduceMotion={reduceMotion}>
-            {root}
-          </IOSPages>
-        ) : (
-          <SlidingPages
-            pages={pages}
-            reduceMotion={reduceMotion}
-            finish={finish}
-          >
-            {root}
-          </SlidingPages>
-        )}
-        <View
-          onLayout={({ nativeEvent }) =>
-            setDockHeight(nativeEvent.layout.height)
-          }
-          style={{
-            position: "absolute",
-            bottom: 0,
-            left: 0,
-            right: 0,
-            opacity: showTabs ? 1 : 0,
-          }}
-          pointerEvents={showTabs ? "box-none" : "none"}
-          aria-hidden={!showTabs}
-          importantForAccessibility={showTabs ? "auto" : "no-hide-descendants"}
-          {...(Platform.OS === "web" ? { inert: !showTabs } : {})}
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      // A sheet's root scroll view uses UIKit's keyboard insets.
+      enabled={!sheetPresented && (!insideSheet || pages.length > 0)}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      {nativeNavigation ? (
+        <IOSPages
+          slideRoot={slideRoot && !sheetPresented}
+          pages={pages}
+          reduceMotion={reduceMotion}
         >
-          {tabs}
-        </View>
-      </View>
-    </DockHeight.Provider>
+          {children}
+        </IOSPages>
+      ) : (
+        <SlidingPages
+          slideRoot={slideRoot}
+          pages={pages}
+          reduceMotion={reduceMotion}
+          finish={finish}
+        >
+          {children}
+        </SlidingPages>
+      )}
+      {(!keyboardVisible || sheetPresented) && tabs}
+    </KeyboardAvoidingView>
   );
 }
 
@@ -297,16 +305,20 @@ function IOSPage({
   page,
   active,
   reduced,
+  slideRoot = false,
   children,
 }: {
   page?: Page;
   active: boolean;
   reduced: boolean;
+  slideRoot?: boolean;
   children: React.ReactNode;
 }) {
   const { colors } = useAppearance();
   const [appeared, setAppeared] = useState(false);
-  const dockHeight = useContext(DockHeight);
+  // A fresh root can report zero progress at rest. Only apply its offset
+  // between an actual departure and the next completed appearance.
+  const [rootLeaving, setRootLeaving] = useState(false);
   return (
     <ScreenStackItem
       screenId={page?.id ?? "root"}
@@ -314,6 +326,9 @@ function IOSPage({
       headerConfig={hiddenHeader}
       contentStyle={{ backgroundColor: colors.paper }}
       activityState={2}
+      stackPresentation={page?.iosSheet ? "formSheet" : "push"}
+      sheetAllowedDetents={page?.iosSheet ? formSheetDetents : undefined}
+      sheetGrabberVisible={page?.iosSheet}
       stackAnimation={reduced ? "none" : "default"}
       freezeOnBlur={false}
       aria-hidden={!active}
@@ -321,32 +336,83 @@ function IOSPage({
       fullScreenSwipeEnabled={false}
       preventNativeDismiss={page?.busy}
       onDismissed={page?.onBack}
-      onAppear={() => setAppeared(true)}
+      onWillDisappear={
+        !page && !active ? () => setRootLeaving(true) : undefined
+      }
+      onAppear={() => {
+        setAppeared(true);
+        if (!page) setRootLeaving(false);
+      }}
     >
       <PageAppeared.Provider value={appeared}>
         <ActivePage.Provider value={active && !!page}>
-          <View
-            style={{
-              flex: 1,
-              marginBottom: page?.kind === "detail" ? dockHeight : 0,
-            }}
-          >
-            {children}
-          </View>
+          {page?.iosSheet ? (
+            // A picker opened from the sheet must push inside its presented controller.
+            <PageStack>
+              <PageViewport slideRoot={false} tabs={null} insideSheet>
+                {children}
+              </PageViewport>
+            </PageStack>
+          ) : page ? (
+            children
+          ) : (
+            <IOSRootContent slide={slideRoot && rootLeaving && !reduced}>
+              {children}
+            </IOSRootContent>
+          )}
         </ActivePage.Provider>
       </PageAppeared.Provider>
     </ScreenStackItem>
   );
 }
 
-function IOSPages({ pages, reduceMotion, children }: PageStackProps) {
+// UIKit already moves the covered screen by about a third of its width.
+// Move its content the remaining distance using the same native gesture progress.
+function IOSRootContent({
+  slide,
+  children,
+}: {
+  slide: boolean;
+  children: React.ReactNode;
+}) {
+  const { progress, closing } = useTransitionProgress();
+  const { width } = useWindowDimensions();
+  const translateX = useMemo(() => {
+    const offset = (I18nManager.isRTL ? 1 : -1) * width * 0.7;
+    // Progress runs 0 → 1 on both appearance and disappearance.
+    return Animated.add(progress, closing).interpolate({
+      inputRange: [0, 1, 2],
+      outputRange: [offset, 0, offset],
+      extrapolate: "clamp",
+    });
+  }, [progress, closing, width]);
+  return (
+    <Animated.View
+      style={[{ flex: 1 }, slide && { transform: [{ translateX }] }]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+function IOSPages({
+  pages,
+  reduceMotion,
+  slideRoot,
+  children,
+}: PageStackProps) {
   const { colors } = useAppearance();
   return (
     <ScreenStack
       style={{ flex: 1 }}
       nativeContainerStyle={{ backgroundColor: colors.paper }}
     >
-      <IOSPage key="root" active={!pages.length} reduced={reduceMotion}>
+      <IOSPage
+        key="root"
+        active={!pages.length}
+        reduced={reduceMotion}
+        slideRoot={slideRoot}
+      >
         {children}
       </IOSPage>
       {pages.map((page, index) => (
@@ -364,6 +430,7 @@ function IOSPages({ pages, reduceMotion, children }: PageStackProps) {
 }
 
 function SlidingPages({
+  slideRoot,
   pages,
   reduceMotion,
   finish,
@@ -372,7 +439,11 @@ function SlidingPages({
   const top = pages.at(-1);
   const activeId = top?.leaving ? undefined : top?.id;
   const frontIndex = pages.map((page) => !page.leaving).lastIndexOf(true);
-  const rootSlide = useSlide(0, frontIndex >= 0 ? -0.22 : 0, reduceMotion);
+  const rootSlide = useSlide(
+    0,
+    frontIndex < 0 ? 0 : slideRoot ? -1 : -0.22,
+    reduceMotion,
+  );
   return (
     <View style={{ flex: 1, overflow: "hidden" }}>
       <Animated.View

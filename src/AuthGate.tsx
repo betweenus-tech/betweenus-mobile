@@ -1,3 +1,4 @@
+import { controlRadius } from "./appearance/shape";
 import { Button } from "./offline/ui";
 import { palettes, type ThemeColors } from "./appearance/colors";
 import { useAppearance } from "./appearance/AppearanceProvider";
@@ -152,7 +153,7 @@ export default function AuthGate({
             onPress={onExit}
             style={styles.returnButton}
           >
-            <Text style={styles.returnText}>‹ Mode selection</Text>
+            <Text style={styles.returnText}>‹ Choose mode</Text>
           </Pressable>
         </View>
       )}
@@ -177,14 +178,14 @@ export default function AuthGate({
                   ? sent
                     ? "Verify your email"
                     : "Sign in to BetweenUs"
-                  : "Sign-in needs configuration"}
+                  : "Account sign-in unavailable"}
               </Text>
               <Text style={styles.text}>
                 {supabase
                   ? sent
                     ? "Enter the code sent to your email."
                     : "We’ll email you a sign-in code."
-                  : "Set the public Supabase project URL and publishable key, then rebuild the app. Account sign-in is unavailable until this project is connected."}
+                  : "Sign-in is unavailable in this build. You can still use BetweenUs offline."}
               </Text>
               {supabase && (
                 <>
@@ -299,7 +300,7 @@ function createStyles(colors: ThemeColors) {
       padding: 16,
       borderWidth: 1,
       borderColor: colors.inputBorder,
-      borderRadius: 16,
+      borderRadius: controlRadius,
       fontSize: 16,
       backgroundColor: colors.surface,
       color: colors.ink,

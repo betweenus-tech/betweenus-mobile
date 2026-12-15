@@ -61,7 +61,7 @@ const authOrigin = "https://auth-test.supabase.co";
   }
   await page.goto(authURL);
   await page
-    .getByRole("button", { name: "Use account mode", exact: true })
+    .getByRole("button", { name: "Continue with an account", exact: true })
     .click();
   await page.getByLabel("Email address", { exact: true }).waitFor();
   for (const width of [320, 430]) {
@@ -78,7 +78,7 @@ const authOrigin = "https://auth-test.supabase.co";
     .waitFor();
   assert.equal(mockEmails, 0, "return before email causes no email request");
   await page
-    .getByRole("button", { name: "Use account mode", exact: true })
+    .getByRole("button", { name: "Continue with an account", exact: true })
     .click();
   await page
     .getByLabel("Email address", { exact: true })
@@ -101,10 +101,10 @@ const authOrigin = "https://auth-test.supabase.co";
   await page.evaluate(() => localStorage.removeItem("betweenus.mode.v1"));
   await page.reload();
   await page
-    .getByRole("button", { name: "Use account mode", exact: true })
+    .getByRole("button", { name: "Continue with an account", exact: true })
     .click();
   await page
-    .getByText("Sign-in needs configuration", { exact: true })
+    .getByText("Account sign-in unavailable", { exact: true })
     .waitFor();
   await checkTarget();
   await button().click();

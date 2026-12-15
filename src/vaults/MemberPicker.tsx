@@ -1,3 +1,4 @@
+import { alphabetical } from "../people/order";
 import React, { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, Text, View } from "react-native";
@@ -26,20 +27,20 @@ export default function MemberPicker({
     const key = name.trim().toLocaleLowerCase();
     names.set(key, (names.get(key) ?? 0) + 1);
   }
-  const rows = people
-    .map((person, index) => ({ person, ordinal: index + 1 }))
-    .filter(({ person }) =>
-      [person.name, person.email, person.phone].some((value) =>
-        value?.toLocaleLowerCase().includes(search),
-      ),
-    );
+  const rows = alphabetical(
+    people.map((person, index) => ({ person, ordinal: index + 1 })),
+    ({ person }) => person.name,
+  ).filter(({ person }) =>
+    [person.name, person.email, person.phone].some((value) =>
+      value?.toLocaleLowerCase().includes(search),
+    ),
+  );
   return (
     <View style={{ gap: 12 }}>
       <Text style={s.label}>Members · {selected.size} / 100 selected</Text>
       <Text style={s.small}>
-        Choose saved people for this vault. You are included separately. An
-        empty roster is fine; adding someone grants no account access or
-        invitation.
+        Choose who to include, or add members later. You’re already included.
+        Members won’t receive an invitation or access to this space.
       </Text>
       {people.length > 8 && (
         <Field
@@ -118,7 +119,7 @@ export default function MemberPicker({
         onPress={onAddPerson}
       />
       <Text style={s.small}>
-        A person saved here stays in People even if you cancel this vault.
+        A person saved here stays in People even if you cancel this space.
       </Text>
     </View>
   );

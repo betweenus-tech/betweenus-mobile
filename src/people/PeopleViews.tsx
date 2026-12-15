@@ -1,3 +1,4 @@
+import { byPersonName } from "./order";
 import { StackPage } from "../navigation/StackPage";
 import React from "react";
 import { Text, View } from "react-native";
@@ -25,24 +26,26 @@ export function SavedPeopleList({
           Saved people
         </Text>
         <ContextAction
-          title="+ Add person"
+          title="Add person"
+          icon="person-add-outline"
           onPress={onAdd}
           disabled={disabled}
         />
       </View>
       {people.length ? (
         <View style={s.list}>
-          {people.map((person, index) => (
+          {byPersonName(people).map((person, index) => (
             <React.Fragment key={person.id}>
               {index > 0 && <View style={s.line} />}
               <NavigationRow
+                icon="person-outline"
                 title={person.name}
                 subtitle={
                   person.email ||
                   person.phone ||
                   (person.source === "contact"
-                    ? "Selected contact"
-                    : "Custom person")
+                    ? "From contacts"
+                    : "Added manually")
                 }
                 accessibilityLabel={`Open saved person ${person.name}${person.email ? `, ${person.email}` : person.phone ? `, ${person.phone}` : ""}`}
                 onPress={() => onSelect(person.id)}
@@ -52,8 +55,7 @@ export function SavedPeopleList({
         </View>
       ) : (
         <Text style={s.body}>
-          Save a name or choose a phone contact. Saving a person doesn’t send an
-          invitation.
+          Add someone by name or choose a contact. No invitation is sent.
         </Text>
       )}
     </>
@@ -80,7 +82,7 @@ export function SavedPersonDetails({
     >
       <View style={{ gap: 4 }}>
         <Text style={s.tag}>
-          {person.source === "contact" ? "SELECTED CONTACT" : "CUSTOM PERSON"}
+          {person.source === "contact" ? "FROM CONTACTS" : "ADDED MANUALLY"}
         </Text>
         {person.email && (
           <Text selectable style={s.body}>

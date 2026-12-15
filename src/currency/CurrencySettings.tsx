@@ -373,7 +373,7 @@ export default function CurrencySettings({
   return (
     <View style={{ gap: 12 }}>
       <Text accessibilityRole="header" style={s.section}>
-        Vault
+        Money
       </Text>
       {!!unavailable && (
         <>
@@ -392,7 +392,7 @@ export default function CurrencySettings({
         disabled={disabled}
       />
       <Text style={s.small}>
-        Totals estimate outstanding balances using your saved rates.
+        Your saved rates convert balances to your main currency.
       </Text>
       {!!error && !editor && (
         <Text style={s.error} accessibilityRole="alert">
@@ -410,6 +410,7 @@ export default function CurrencySettings({
               <React.Fragment key={key}>
                 {index > 0 && <View style={s.line} />}
                 <NavigationRow
+                  icon="swap-horizontal-outline"
                   title={rateLabel(quote)}
                   subtitle={`${quote.source === "manual" ? "Manual" : "Suggestion"} · As of ${quote.asOf.slice(0, 10)}`}
                   accessibilityLabel={`Edit ${quote.baseCurrency}/${quote.quoteCurrency} rate`}

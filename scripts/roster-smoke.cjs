@@ -68,7 +68,7 @@ async function useReplacementMatch(page, button) {
 }
 
 async function checkEventContact(page, button) {
-  await button("Add event expense").click();
+  await button("Add event").click();
   await page.getByLabel("Event title", { exact: true }).fill("Contact fixture");
   await page.getByLabel(/^Total amount/).fill("20");
   await button("Next").click();
@@ -86,19 +86,19 @@ async function checkEventContact(page, button) {
 
 async function checkDraftBack(page, button, vaultTitle) {
   await expectPage(page, "Manage members");
-  const vaultTab = page.getByRole("tab", { name: "Vaults", exact: true });
-  await expect(vaultTab).toHaveCount(0);
+  const vaultTab = page.getByRole("tab", { name: "Spaces", exact: true });
+  await expect(vaultTab).toBeEnabled();
   const firstMember = page.getByRole("checkbox").first();
   await expect(firstMember).toBeChecked();
   await firstMember.click();
   await button("Add a person").click();
   await expectPage(page, "Add a person");
-  await expect(vaultTab).toHaveCount(0);
+  await expect(vaultTab).toBeEnabled();
   await page.getByLabel("Person name", { exact: true }).fill("Abandoned draft");
   await button("Back to manage members").click();
   await expectPage(page, "Manage members");
   await expect(firstMember).not.toBeChecked();
-  await button("Back to vault").click();
+  await button("Back to space").click();
   await expectPage(page, vaultTitle);
   await expect(vaultTab).toBeEnabled();
   await button("Manage members").click();
@@ -161,10 +161,14 @@ async function checkDraftBack(page, button, vaultTitle) {
   };
   const check = (index) => page.getByRole("checkbox").nth(index);
   await page.goto(offlineURL);
-  await tab("Vaults");
-  await b("+ Create vault").click();
-  await page.getByLabel("Vault name", { exact: true }).fill("Friday football");
-  await b("Permanent").click();
+  await tab("Spaces");
+  await b("Create space").click();
+  await page
+    .getByRole("radio", { name: "Recurring Events", exact: true })
+    .click();
+  await b("Next").click();
+  await page.getByLabel("Space name", { exact: true }).fill("Friday football");
+  await b("Next").click();
   await check(0).click();
   await check(1).click();
   await expect(check(0)).toBeChecked();
@@ -184,18 +188,18 @@ async function checkDraftBack(page, button, vaultTitle) {
   await email.fill("");
   await phone.fill("");
   await b("Save person").click();
-  await b("Save vault").waitFor();
+  await b("Save space").waitFor();
   await expect(check(2)).toBeChecked();
-  await b("Save vault").click();
+  await b("Save space").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await page.getByText("Vault members · 3", { exact: true }).waitFor();
-  await page.getByRole("button", { name: /^Vault members ·/ }).click();
+  await page.getByText("Space members · 3", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /^Space members ·/ }).click();
   await b("Manage members").click();
   await checkDraftBack(page, b, "Friday football");
   await check(0).click();
   await b("Save members").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await page.getByText("Vault members · 2", { exact: true }).waitFor();
+  await page.getByText("Space members · 2", { exact: true }).waitFor();
   await page.reload();
   const imported = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("betweenus.offline-ledger.v1")).people.find(
@@ -204,9 +208,9 @@ async function checkDraftBack(page, button, vaultTitle) {
   );
   assert.equal(imported.email, null);
   assert.equal(imported.phone, null);
-  await tab("Vaults");
+  await tab("Spaces");
   await page.getByText("Friday football", { exact: true }).click();
-  await page.getByText("Vault members · 2", { exact: true }).waitFor();
+  await page.getByText("Space members · 2", { exact: true }).waitFor();
   for (const width of [320, 430]) {
     await page.setViewportSize({ width, height: 932 });
     assert.ok(
@@ -219,10 +223,10 @@ async function checkDraftBack(page, button, vaultTitle) {
       fullPage: false,
     });
   }
-  await tab("Vaults");
+  await tab("Spaces");
   await page.getByText("Legacy cup", { exact: true }).click();
-  await page.getByRole("button", { name: /^Vault members ·/ }).click();
-  await page.getByText(/This earlier vault has no roster/).waitFor();
+  await page.getByRole("button", { name: /^Space members ·/ }).click();
+  await page.getByText(/This earlier space has no roster/).waitFor();
   await b("Manage members").click();
   await check(0).click();
   await page.evaluate(() => {
@@ -300,7 +304,7 @@ async function checkDraftBack(page, button, vaultTitle) {
   await expect(
     page.getByRole("checkbox", { name: /person1@example.com/ }),
   ).toBeChecked();
-  await b("Back to vault").click();
+  await b("Back to space").click();
   await checkEventContact(page, b);
   assert.deepEqual(external, []);
   const account = await browser.newPage({
@@ -486,11 +490,11 @@ async function checkDraftBack(page, button, vaultTitle) {
     );
   }
   await account.goto(accountURL);
-  await delayRead("Create vault", "/v1/vaults");
+  await delayRead("Create space", "/v1/vaults");
   await account
-    .getByLabel("Vault title", { exact: true })
+    .getByLabel("Space name", { exact: true })
     .fill("Account football");
-  await ab("Choose vault members").click();
+  await ab("Choose space members").click();
   await account.getByRole("checkbox").nth(0).click();
   await account.getByRole("checkbox").nth(1).click();
   await account.evaluate(async (data) => {
@@ -500,21 +504,21 @@ async function checkDraftBack(page, button, vaultTitle) {
     await new Promise((r) => setTimeout(r, 150));
     c.close();
   }, session);
-  await expect(account.getByLabel("Vault title", { exact: true })).toHaveValue(
+  await expect(account.getByLabel("Space name", { exact: true })).toHaveValue(
     "Account football",
   );
-  await ab("Save vault").click();
+  await ab("Save space").click();
   await account.getByRole("dialog").waitFor({ state: "hidden" });
   await releaseRead();
   await ab("Back to Home").click();
-  await expect(ab("Create vault")).toBeVisible();
-  await account.getByRole("tab", { name: "Vaults", exact: true }).click();
+  await expect(ab("Create space")).toBeVisible();
+  await account.getByRole("tab", { name: "Spaces", exact: true }).click();
   await ab("Open Account football").click();
-  await delayRead("Back to vaults", "/v1/vaults");
+  await delayRead("Back to spaces", "/v1/vaults");
   await expect(ab("Open Account football")).toBeVisible();
   await releaseRead();
   await ab("Open Account football").click();
-  await ab("Vault members").click();
+  await ab("Space members").click();
   await ab("Manage members").click();
   await checkDraftBack(account, ab, "Account football");
   assert.equal(personWrites, 0);
@@ -533,17 +537,17 @@ async function checkDraftBack(page, button, vaultTitle) {
   assert.deepEqual(vaults[0].memberIds, [saved[1].id, saved[2].id]);
   assert.equal(addCalls, 2);
 
-  await delayRead("Reload vault");
+  await delayRead("Reload space");
   await ab("Manage members").click();
   await account.getByRole("checkbox").nth(0).click();
   await ab("Save members").click();
   await account.getByRole("dialog").waitFor({ state: "hidden" });
   await expect(
-    ab("Vault members").getByText("3 saved", { exact: true }),
+    ab("Space members").getByText("3 saved", { exact: true }),
   ).toBeVisible();
   await releaseRead();
   await expect(
-    ab("Vault members").getByText("3 saved", { exact: true }),
+    ab("Space members").getByText("3 saved", { exact: true }),
   ).toBeVisible();
   await ab("Manage members").click();
   await expect(account.getByRole("checkbox").nth(0)).toBeChecked();
@@ -580,27 +584,27 @@ async function checkDraftBack(page, button, vaultTitle) {
   await expect(
     account.getByRole("checkbox", { name: /person1@example.com/ }),
   ).toBeChecked();
-  await ab("Back to vault").click();
+  await ab("Back to space").click();
   await checkEventContact(account, ab);
   assert.equal(personWrites, 2);
   await account.screenshot({
     path: path.join(screenshots, "betweenus-roster-account.png"),
     fullPage: false,
   });
-  await delayRead("Reload vault");
-  await ab("Back to vaults").click();
+  await delayRead("Reload space");
+  await ab("Back to spaces").click();
   await expect(ab("Open Account football")).toBeEnabled();
   await releaseRead();
   await expect(ab("Open Account football")).toBeVisible();
 
   await delayRead("Open Account football");
-  await at("Vaults");
+  await at("Spaces");
   await expect(ab("Open Account football")).toBeEnabled();
   await releaseRead();
   await expect(ab("Open Account football")).toBeVisible();
 
   await ab("Open Account football").click();
-  await ab("Back to vaults").click();
+  await ab("Back to spaces").click();
   await expect(ab("Open Account football")).toBeVisible();
 
   await delayRead("Open Account football");
@@ -619,8 +623,8 @@ async function checkDraftBack(page, button, vaultTitle) {
   await expect(
     account.getByRole("heading", { name: "Home", exact: true }),
   ).toBeVisible();
-  await at("Vaults");
-  const emptyVaults = account.getByText(/No active vaults/);
+  await at("Spaces");
+  const emptyVaults = account.getByText(/No active spaces/);
   await expect(emptyVaults).toBeVisible();
   await releaseRead();
   await expect(emptyVaults).toBeVisible();

@@ -1,3 +1,5 @@
+import { alphabetical } from "./people/order";
+import { controlRadius } from "./appearance/shape";
 import { StackPage } from "./navigation/StackPage";
 import { usePageStack } from "./navigation/PageStack";
 import CurrencySettings, { CurrencyField } from "./currency/CurrencySettings";
@@ -16,8 +18,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
-  KeyboardAvoidingView,
-  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -27,7 +27,10 @@ import {
 } from "react-native";
 import { amountToMinor, Balance, Debt, DEMO, money, request } from "./api";
 import AuthGate from "./AuthGate";
-import MobileShell, { Tab } from "./navigation/MobileShell";
+import MobileShell, {
+  type FloatingAddAction,
+  Tab,
+} from "./navigation/MobileShell";
 import AccountVaults from "./vaults/AccountVaults";
 import PersonEditor from "./people/PersonEditor";
 import { SavedPeopleList, SavedPersonDetails } from "./people/PeopleViews";
@@ -143,7 +146,7 @@ function DebtHome({
   const [loaded, setLoaded] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [tab, setTab] = useState<Tab>("home");
-  const [vaultMemberPageActive, setVaultMemberPageActive] = useState(false);
+  const [vaultAddAction, setVaultAddAction] = useState<FloatingAddAction>();
   const [vaultRootRevision, setVaultRootRevision] = useState(0);
   const [vaultCreateRevision, setVaultCreateRevision] = useState(0);
   const [details, setDetails] = useState<{
@@ -410,7 +413,9 @@ function DebtHome({
     setError("");
   }
   function selectTab(next: Tab) {
-    if (creating) return;
+    setCreating(false);
+    setPersonEditor(false);
+    setDisputeId(null);
     setVaultCreateRevision(0);
     if (next === "vaults") setVaultRootRevision((value) => value + 1);
     if (next === "people") {
@@ -433,7 +438,6 @@ function DebtHome({
   const formStack = usePageStack();
   function back() {
     if (formStack.hasPage()) return false;
-    if (tab === "vaults" && vaultMemberPageActive) return false;
     if (tab !== "home") {
       navigate("home");
       return true;
@@ -446,7 +450,7 @@ function DebtHome({
       back,
     );
     return () => subscription.remove();
-  }, [tab, detail, person, allRequests, savedId, vaultMemberPageActive]);
+  }, [tab, detail, person, allRequests, savedId]);
   function button(
     title: string,
     action: () => void,
@@ -512,6 +516,7 @@ function DebtHome({
             <React.Fragment key={debt.id}>
               {index > 0 && <View style={ui.line} />}
               <NavigationRow
+                icon="receipt-outline"
                 title={debt.description}
                 subtitle={`${counterparty} · ${lent ? "Owes you" : "You owe"} · ${labels[debt.status]}`}
                 trailing={
@@ -633,6 +638,7 @@ function DebtHome({
           )}
         <Disclosure
           key={`history-${debt.id}`}
+          icon="time-outline"
           title="Shared history"
           summary={`${debt.history.length} entries`}
         >
@@ -667,21 +673,26 @@ function DebtHome({
       <MobileShell
         tab={tab}
         onTabChange={selectTab}
-        tabsDisabled={vaultMemberPageActive}
-        onAddDebt={tab === "home" && !detail ? () => startCreate() : undefined}
-        addDebtDisabled={busy || !me}
+        addAction={
+          tab === "vaults"
+            ? vaultAddAction
+            : tab === "home" && !detail
+              ? {
+                  label: "Add debt",
+                  onPress: () => startCreate(),
+                  disabled: busy || !me,
+                }
+              : undefined
+        }
       >
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-        >
+        <View style={{ flex: 1 }}>
           <ScrollView
             ref={listRef}
             key={tab}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
               s.page,
-              tab === "home" && { paddingBottom: 88 },
+              (tab === "home" || tab === "vaults") && { paddingBottom: 88 },
             ]}
             refreshControl={
               tab === "home" || tab === "people" ? (
@@ -756,7 +767,10 @@ function DebtHome({
                   </Text>
                 )}
                 {originalBalances.length > 0 && (
-                  <Disclosure title="Shared balances by currency">
+                  <Disclosure
+                    icon="cash-outline"
+                    title="Shared balances by currency"
+                  >
                     {originalAmounts(originalBalances)}
                   </Disclosure>
                 )}
@@ -771,6 +785,7 @@ function DebtHome({
                 {pending > 0 && (
                   <View style={ui.list}>
                     <NavigationRow
+                      icon="time-outline"
                       title={`${pending} pending`}
                       subtitle="Requests awaiting confirmation"
                       onPress={() => showRequests("pending")}
@@ -788,10 +803,10 @@ function DebtHome({
                     accessibilityRole="header"
                     style={[s.sectionTitle, { flexShrink: 1 }]}
                   >
-                    Private vault balances
+                    Private space balances
                   </Text>
                   <ContextAction
-                    title="Create vault"
+                    title="Create space"
                     icon="add"
                     onPress={() => {
                       setVaultCreateRevision((value) => value + 1);
@@ -807,7 +822,7 @@ function DebtHome({
                   ) : (
                     <BalanceTotals
                       totals={valuation.balances(vaultBalances)}
-                      accessibilityPrefix="Private vault"
+                      accessibilityPrefix="Private space"
                     />
                   )}
                   {!!vaultBalanceError && (
@@ -854,7 +869,7 @@ function DebtHome({
                       {peopleError}
                     </Text>
                     {button(
-                      "Retry saved people",
+                      "Reload people",
                       () => void loadSavedPeople(),
                       true,
                       false,
@@ -870,7 +885,7 @@ function DebtHome({
                 {filters(filter, setFilter)}
 
                 <View style={ui.list}>
-                  {[...groups.values()]
+                  {alphabetical([...groups.values()], (group) => group.email)
                     .filter((group) => filtered(group.debts).length > 0)
                     .map((group, index) => {
                       const awaiting = group.debts.filter(
@@ -883,6 +898,7 @@ function DebtHome({
                         <React.Fragment key={group.key}>
                           {index > 0 && <View style={ui.line} />}
                           <NavigationRow
+                            icon="person-outline"
                             title={group.email}
                             subtitle={`${group.debts.length} ${group.debts.length === 1 ? "request" : "requests"}${awaiting ? ` · ${awaiting} pending` : ""}${disputed ? ` · ${disputed} need resolution` : ""}`}
                             accessibilityLabel={`Open person ${group.email}`}
@@ -948,12 +964,17 @@ function DebtHome({
                   {(onExit || (!DEMO && signOut)) && (
                     <View style={ui.list}>
                       {onExit && (
-                        <NavigationRow title="Switch mode" onPress={onExit} />
+                        <NavigationRow
+                          icon="swap-horizontal-outline"
+                          title="Switch mode"
+                          onPress={onExit}
+                        />
                       )}
                       {!DEMO && signOut && (
                         <>
                           {onExit && <View style={ui.line} />}
                           <NavigationRow
+                            icon="log-out-outline"
                             title="Sign out"
                             onPress={() => void signOut()}
                           />
@@ -974,7 +995,7 @@ function DebtHome({
                 mainCurrency={valuation.currency}
                 people={savedPeople}
                 onPersonCreated={recordCreatedPerson}
-                onMemberPageActive={setVaultMemberPageActive}
+                onAddActionChange={setVaultAddAction}
                 rootRevision={vaultRootRevision}
                 createRevision={vaultCreateRevision}
                 onCancelHomeCreate={() => setVaultCreateRevision(0)}
@@ -1054,7 +1075,7 @@ function DebtHome({
               </StackPage>
             )}
           </ScrollView>
-        </KeyboardAvoidingView>
+        </View>
       </MobileShell>
       <PersonEditor
         key={owner}
@@ -1069,7 +1090,8 @@ function DebtHome({
       />
       <StackPage
         visible={creating}
-        title="Add a shared debt"
+        iosSheet={tab === "home" && !allRequests && !detail}
+        title="Send a debt request"
         busy={busy}
         onBack={() => setCreating(false)}
       >
@@ -1192,7 +1214,7 @@ function createStyles(colors: ThemeColors) {
       minHeight: 51,
       borderWidth: 1,
       borderColor: colors.inputBorder,
-      borderRadius: 16,
+      borderRadius: controlRadius,
       backgroundColor: colors.surface,
       padding: 15,
       color: colors.ink,

@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import {
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -25,6 +24,7 @@ type StackPageProps = {
   scrollKey?: string | number;
   backLabel?: string;
   busy?: boolean;
+  iosSheet?: boolean;
 };
 
 export function StackPage({ visible = true, ...props }: StackPageProps) {
@@ -34,6 +34,7 @@ export function StackPage({ visible = true, ...props }: StackPageProps) {
       onBack={props.onBack}
       busy={props.busy}
       kind={props.kind}
+      iosSheet={props.iosSheet}
     >
       <StackPageContent {...props} />
     </PageSlot>
@@ -50,7 +51,9 @@ function StackPageContent({
   scrollable = true,
   backLabel = "Back",
   busy = false,
+  iosSheet = false,
 }: StackPageProps) {
+  const sheet = Platform.OS === "ios" && iosSheet;
   function back() {
     if (busy) return;
     Keyboard.dismiss();
@@ -65,13 +68,19 @@ function StackPageContent({
   }, [scrollKey]);
   return (
     <SafeAreaView
-      edges={kind === "detail" ? ["top", "left", "right"] : undefined}
+      edges={sheet ? ["left", "right"] : ["top", "left", "right"]}
       style={s.safe}
       testID={kind === "detail" ? "detail-page" : "form-page"}
     >
-      <View style={[s.row, s.formHeader]}>
+      <View
+        style={[
+          s.row,
+          s.formHeader,
+          sheet && { paddingTop: 24, flexDirection: "row-reverse" },
+        ]}
+      >
         <Pressable
-          accessibilityLabel={backLabel}
+          accessibilityLabel={sheet ? "Close" : backLabel}
           accessibilityRole="button"
           disabled={busy}
           onPress={back}
@@ -79,7 +88,7 @@ function StackPageContent({
         >
           <GlassBackdrop radius={22} />
           <Ionicons
-            name="chevron-back"
+            name={sheet ? "close" : "chevron-back"}
             size={24}
             color={c.ink}
             allowFontScaling={false}
@@ -89,23 +98,24 @@ function StackPageContent({
           {title}
         </Text>
       </View>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
+      <View style={{ flex: 1 }}>
         {scrollable ? (
           <ScrollView
             ref={scrollRef}
+            automaticallyAdjustKeyboardInsets={sheet}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={s.formBody}
           >
             {children}
+            {sheet && footer}
           </ScrollView>
         ) : (
           <View style={s.listPageBody}>{children}</View>
         )}
-        {footer && <View style={s.formFooter}>{footer}</View>}
-      </KeyboardAvoidingView>
+        {footer && !(sheet && scrollable) && (
+          <View style={s.formFooter}>{footer}</View>
+        )}
+      </View>
     </SafeAreaView>
   );
 }

@@ -202,7 +202,7 @@ const session = (email) => ({
     throw new Error(`Unexpected API request ${url}`);
   });
   await page.goto(origin);
-  await activeText(page, "Use account mode", { exact: true }).click();
+  await activeText(page, "Continue with an account", { exact: true }).click();
   await page
     .getByLabel("Email address", { exact: true })
     .fill("Alice@example.com");
@@ -276,10 +276,10 @@ const session = (email) => ({
   await tab("People");
   await expect(button("Open person carol@example.com")).toBeVisible();
   await expect(button("Open person sam@example.com")).toBeVisible();
-  await tab("Vaults");
-  await activeText(page, "Your vaults", { exact: true }).waitFor();
-  await tab("Vaults");
-  await expect(button("Create vault")).toBeVisible();
+  await tab("Spaces");
+  await page.getByRole("heading", { name: "Spaces", exact: true }).waitFor();
+  await tab("Spaces");
+  await expect(button("Create space")).toBeVisible();
   await tab("Settings");
   await button("Switch mode").click();
   await button("Use offline — free").click();
@@ -291,7 +291,7 @@ const session = (email) => ({
   );
   await tab("Settings");
   await button("Switch mode").click();
-  await button("Use account mode").click();
+  await button("Continue with an account").click();
   await activeText(page, "Alice private debt", { exact: true }).waitFor();
   assert.equal(
     otpRequests,
@@ -423,7 +423,7 @@ const session = (email) => ({
     fullPage: true,
   });
   console.log(
-    "PASS mocked account tabs: wrong OTP, pending shortcut, accepted/disputed actions and history, People and Vaults root taps, explicit all-requests navigation, honest vaults, persistence/refresh, failed sign-out and stale-account isolation. No real emails sent.",
+    "PASS mocked account tabs: wrong OTP, pending shortcut, accepted/disputed actions and history, People and Spaces root taps, explicit all-requests navigation, honest spaces, persistence/refresh, failed sign-out and stale-account isolation. No real emails sent.",
   );
   await browser.close();
 })().catch((e) => {

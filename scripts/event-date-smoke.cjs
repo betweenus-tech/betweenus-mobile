@@ -28,12 +28,28 @@ const origin = process.env.EVENT_DATE_TEST_URL || "http://localhost:8094";
   const button = (name) => page.getByRole("button", { name, exact: true });
   await page.goto(origin);
   await button("Use offline — free").click();
-  await button("Create vault").click();
-  await page.getByLabel("Vault name", { exact: true }).fill("Calendar test");
-  await button("Permanent").click();
-  await button("Save vault").click();
+  await button("Add personal expense").click();
+  await page.getByLabel("Person's name", { exact: true }).fill("Calendar friend");
+  await page.getByLabel("Amount · USD", { exact: true }).fill("12");
+  const expenseDate = page.getByLabel("Expense date", { exact: true });
+  await expect(expenseDate).toHaveAttribute("type", "date");
+  await expect(expenseDate).toHaveValue("2026-11-22");
+  await expenseDate.fill("2024-02-29");
+  await button("Save expense").click();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("betweenus.offline-ledger.v1"))?.records[0]?.date
+  )).toBe("2024-02-29");
+  await page.getByRole("tab", { name: "Home", exact: true }).click();
+  await button("Create space").click();
+  await page
+    .getByRole("radio", { name: "Recurring Events", exact: true })
+    .click();
+  await button("Next").click();
+  await page.getByLabel("Space name", { exact: true }).fill("Calendar test");
+  await button("Next").click();
+  await button("Save space").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await button("Add event expense").click();
+  await button("Add event").click();
   const input = page.getByLabel("Event date", { exact: true });
   await expect(input).toHaveAttribute("type", "date");
   await expect(input).toHaveValue("2026-11-22");
@@ -65,8 +81,8 @@ const origin = process.env.EVENT_DATE_TEST_URL || "http://localhost:8094";
   await button("Save event").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await activeText(page, "2020-03-29 · Paid by You", { exact: true }).waitFor();
-  await button("Back to vault").click();
-  await button("Add event expense").click();
+  await button("Back to space").click();
+  await button("Add event").click();
   await expect(input).toHaveValue("2026-11-22");
   await input.fill("2028-02-29");
   await page.getByLabel("Event title", { exact: true }).fill("Future event");
@@ -77,7 +93,7 @@ const origin = process.env.EVENT_DATE_TEST_URL || "http://localhost:8094";
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await activeText(page, "2028-02-29 · Paid by You", { exact: true }).waitFor();
   await page.reload();
-  await page.getByRole("tab", { name: "Vaults", exact: true }).click();
+  await page.getByRole("tab", { name: "Spaces", exact: true }).click();
   await activeText(page, "Calendar test", { exact: true }).click();
   await activeText(page, "Past event", { exact: true }).waitFor();
   const ledger = await page.evaluate(() =>
@@ -91,7 +107,7 @@ const origin = process.env.EVENT_DATE_TEST_URL || "http://localhost:8094";
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS event date web: localDubai today differs fromUTC, dateinput>=44pt at320/430, dismiss/no-submit, past/future/leap persistence, independent new-event default, no vaultdate or externalcalls. Native picker interaction remains untested.",
+    "PASS web date selection for personal expenses and events, including local today and persisted leap days.",
   );
   await browser.close();
 })().catch((e) => {

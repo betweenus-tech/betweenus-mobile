@@ -1,3 +1,5 @@
+import { byPersonName } from "../src/people/order";
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -57,7 +59,7 @@ const old: Ledger = {
 test("v1 upgrade preserves old arrays, dates, archive and names without invented people or links", () => {
   const before = JSON.stringify(old),
     next = migrateLedger(old);
-  assert.equal(next.version, 4);
+  assert.equal(next.version, 5);
   assert.deepEqual(next.people, []);
   assert.deepEqual(next.records, [{ ...old.records[0], currency: "AED" }]);
   assert.deepEqual(next.vaults, [{ ...old.vaults[0], currency: "AED" }]);
@@ -93,7 +95,7 @@ test("migration is read-only until successful write; failed person save leaves v
     people: [person("one")],
   }));
   assert.equal(saved.people?.length, 1);
-  assert.equal(JSON.parse(disk).version, 4);
+  assert.equal(JSON.parse(disk).version, 5);
   assert.deepEqual(JSON.parse(disk).records, [
     { ...old.records[0], currency: "AED" },
   ]);
@@ -293,7 +295,7 @@ test("partially paid archived obligations block in either payer role; third-part
           { ...base, vaults: [archivedVault([expense])] },
           "one",
         ),
-      /archived vaults/,
+      /archived spaces/,
     );
 
   const events = [
@@ -407,4 +409,18 @@ test("editing an imported person preserves identity, historical names and the de
     /Enter a name/,
   );
   assert.throws(() => editLocalPerson(ledger, "missing", details), /no longer/);
+});
+
+test("display order handles accents, case and numbers without reordering the source", () => {
+  const people = ["Zoë", "Émile", "player 10", "ana", "Player 2", "ANA"].map(
+    (name, id) => ({ id, name }),
+  );
+  assert.deepEqual(
+    byPersonName(people).map((p) => p.id),
+    [3, 5, 1, 4, 2, 0],
+  );
+  assert.deepEqual(
+    people.map((p) => p.id),
+    [0, 1, 2, 3, 4, 5],
+  );
 });

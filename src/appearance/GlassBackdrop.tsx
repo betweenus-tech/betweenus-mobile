@@ -17,10 +17,12 @@ export default function GlassBackdrop({
   radius,
   tint,
   disabled = false,
+  lens = false,
 }: {
   radius: number;
   tint?: string;
   disabled?: boolean;
+  lens?: boolean;
 }) {
   const { colors, scheme, reduceTransparency } = useAppearance();
   const shape = [StyleSheet.absoluteFill, { borderRadius: radius }];
@@ -31,7 +33,7 @@ export default function GlassBackdrop({
         accessible={false}
         colorScheme={scheme}
         tintColor={tint}
-        glassEffectStyle="regular"
+        glassEffectStyle={lens ? "clear" : "regular"}
         style={shape}
       />
     );
@@ -42,9 +44,9 @@ export default function GlassBackdrop({
       style={[
         shape,
         {
-          backgroundColor: tint ?? colors.nav,
+          backgroundColor: lens ? "transparent" : (tint ?? colors.nav),
           borderWidth: 1,
-          borderColor: tint ?? colors.line,
+          borderColor: lens ? colors.accent : (tint ?? colors.line),
         },
       ]}
     />

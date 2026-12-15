@@ -22,7 +22,7 @@ export function editLocalPerson(
 }
 
 export const unpaidPersonDeletionMessage =
-  "Settle all amounts you owe each other, including in archived vaults, before deleting this person.";
+  "Settle all amounts you owe each other, including in archived spaces, before deleting this person.";
 
 export function hasUnpaidPersonObligation(ledger: Ledger, personId: string) {
   if (
