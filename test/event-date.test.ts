@@ -6,7 +6,7 @@ import {
   selectedCalendarDate,
 } from "../src/offline/eventDate";
 import { createEvent, eventPayment, type Ledger } from "../src/offline/model";
-import { createLedgerStore } from "../src/offline/storage";
+import { createLedgerStore } from "./fixtures/legacy-ledger-store";
 function inTimezone(zone: string, check: () => void) {
   const previous = process.env.TZ;
   try {

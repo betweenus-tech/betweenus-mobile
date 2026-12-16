@@ -13,10 +13,9 @@ import {
   Platform,
   useColorScheme,
 } from "react-native";
-import { request } from "../api";
+import { accountAppearance } from "../account-settings";
 import { palettes, type ThemeColors } from "./colors";
 import {
-  appearancePreferences,
   resolveAppearance,
   type AppColorScheme,
   type AppearancePreference,
@@ -57,12 +56,8 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     account.current = getToken;
     setRestoring(true);
     setError("");
-    void request<{ appearance: AppearancePreference }>(
-      "/preferences",
-      getToken(),
-    )
-      .then(({ appearance }) => {
-        if (!appearancePreferences.includes(appearance)) throw new Error();
+    void accountAppearance(getToken())
+      .then((appearance) => {
         if (account.current === getToken) setPreference(appearance);
       })
       .catch(() => {
@@ -129,10 +124,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     setSaving(true);
     setError("");
     try {
-      const { appearance } = await request<{
-        appearance: AppearancePreference;
-      }>("/preferences", owner(), { appearance: next }, "PUT");
-      if (appearance !== next) throw new Error();
+      const appearance = await accountAppearance(owner(), next);
       if (account.current === owner) setPreference(appearance);
     } catch {
       if (account.current === owner)

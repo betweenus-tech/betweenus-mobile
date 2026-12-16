@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { palettes } from "../src/appearance/colors";
-import {
-  APPEARANCE_KEY,
-  readAppearance,
-  resolveAppearance,
-  writeAppearance,
-} from "../src/appearance/preference";
+import { resolveAppearance } from "../src/appearance/preference";
 
 test("appearance follows system changes unless light or dark is chosen", () => {
   assert.equal(resolveAppearance("system", "dark"), "dark");
@@ -14,60 +9,6 @@ test("appearance follows system changes unless light or dark is chosen", () => {
   assert.equal(resolveAppearance("system", null), "light");
   assert.equal(resolveAppearance("dark", "light"), "dark");
   assert.equal(resolveAppearance("light", "dark"), "light");
-});
-
-test("all appearance choices survive a new read without modifying other keys", async () => {
-  const values = new Map([["betweenus.offline-ledger.v1", "existing ledger"]]);
-  const storage = {
-    async getItem(key: string) {
-      return values.get(key) ?? null;
-    },
-    async setItem(key: string, value: string) {
-      values.set(key, value);
-    },
-  };
-  for (const choice of ["dark", "light", "system"] as const) {
-    await writeAppearance(storage, choice);
-    assert.equal(await readAppearance(storage), choice);
-    assert.equal(values.get(APPEARANCE_KEY), choice);
-    assert.equal(values.get("betweenus.offline-ledger.v1"), "existing ledger");
-  }
-});
-
-test("missing, invalid and unavailable storage restore System", async () => {
-  for (const value of [null, '""', '{"theme":"dark"}', "DARK"]) {
-    assert.equal(
-      await readAppearance({ getItem: async () => value }),
-      "system",
-    );
-  }
-  assert.equal(
-    await readAppearance({
-      async getItem() {
-        throw new Error("Storage unavailable");
-      },
-    }),
-    "system",
-  );
-});
-
-test("write failure is observable and the same selection can be retried", async () => {
-  let value = "light";
-  let rejectWrite = true;
-  const storage = {
-    async getItem() {
-      return value;
-    },
-    async setItem(_key: string, next: string) {
-      if (rejectWrite) throw new Error("Storage unavailable");
-      value = next;
-    },
-  };
-  await assert.rejects(writeAppearance(storage, "dark"), /Storage unavailable/);
-  assert.equal(await readAppearance(storage), "light");
-  rejectWrite = false;
-  assert.equal(await writeAppearance(storage, "dark"), "dark");
-  assert.equal(await readAppearance(storage), "dark");
 });
 
 test("both themes share a maximum of 15 solid colors", () => {

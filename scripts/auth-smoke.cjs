@@ -56,6 +56,7 @@ const session = (email) => ({
   let heldRoute = null;
   let heldCurrency = null;
   let holdDebts = false;
+  let failLedgerRead = true;
   let failLogout = false;
   let accepted = false,
     disputed = false;
@@ -157,6 +158,7 @@ const session = (email) => ({
     throw new Error(`Unexpected auth request ${url}`);
   });
   await page.route("https://api-test.invalid/v1/**", async (route) => {
+    assert.match(route.request().headers()["cache-control"] ?? "", /no-store/);
     const url = route.request().url(),
       bearer = route.request().headers().authorization || "";
     const alice =
@@ -187,11 +189,13 @@ const session = (email) => ({
       }
       return json({ mainCurrency: alice ? "AED" : "JPY", rates: [] });
     }
-    if (url.endsWith("/ledger"))
+    if (url.endsWith("/ledger")) {
+      if (failLedgerRead) return route.fulfill({ status: 503 });
       return json({
         revision: 0,
         ledger: { version: 5, records: [], vaults: [], people: [] },
       });
+    }
     if (url.endsWith("/preferences")) return json({ appearance: "system" });
     if (url.endsWith("/people")) return json({ people: [] });
     if (url.endsWith("/vaults")) return json({ vaults: [] });
@@ -245,6 +249,7 @@ const session = (email) => ({
   await page.addInitScript(() => {
     localStorage.setItem("betweenus.mode.v1", "offline");
     localStorage.setItem("betweenus.offline-ledger.v1", "private old record");
+    localStorage.setItem("betweenus.appearance.v1", "dark");
   });
   await page.goto(origin);
   const openShared = () =>
@@ -262,6 +267,12 @@ const session = (email) => ({
   }).waitFor();
   await page.getByLabel("Email code", { exact: true }).fill("123456");
   await activeText(page, "Approve", { exact: true }).click();
+  const retry = page.getByRole("button", { name: "Retry opening records" });
+  await expect(retry).toBeVisible();
+  await expect(page.getByText("Nothing outstanding.")).toHaveCount(0);
+  failLedgerRead = false;
+  await retry.click();
+  await page.getByText("Nothing outstanding.").waitFor();
   await openShared();
   await activeText(page, "Alice private debt", { exact: true }).waitFor();
   await expect(page.getByTestId("shared-receivable")).toHaveAccessibleName(
@@ -358,11 +369,16 @@ const session = (email) => ({
   await expect(button("Create space")).toBeVisible();
   await tab("Settings");
   await expect(button("Switch mode")).toHaveCount(0);
-  assert.equal(
-    await page.evaluate(() =>
-      localStorage.getItem("betweenus.offline-ledger.v1"),
-    ),
-    "private old record",
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const { ["betweenus-auth-session"]: session, ...other } = localStorage;
+      return other;
+    }),
+    {
+      "betweenus.mode.v1": "offline",
+      "betweenus.offline-ledger.v1": "private old record",
+      "betweenus.appearance.v1": "dark",
+    },
   );
   await activeText(page, "alice@example.com", { exact: true }).waitFor();
   await checkIndicator();

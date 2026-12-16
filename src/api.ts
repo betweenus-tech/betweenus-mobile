@@ -67,7 +67,10 @@ export async function request<T>(
     throw new Error("A configured API and sign-in are required.");
   const response = await fetch(`${API_URL}/v1${path}`, {
     method,
+    cache: "no-store",
     headers: {
+      // Native fetch may ignore Request.cache. Require fresh responses there too.
+      "Cache-Control": "no-cache, no-store",
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
