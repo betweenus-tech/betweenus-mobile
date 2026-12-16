@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { request } from "../api";
-import {
-  defaultSettings,
-  validateSettings,
-  type CurrencySettings,
-} from "./model";
+import { accountCurrency } from "../account-settings";
+import { defaultSettings, type CurrencySettings } from "./model";
 
 export function useAccountCurrency(owner: string, token: string) {
   const fallback = useMemo(defaultSettings, []);
@@ -38,9 +34,7 @@ export function useAccountCurrency(owner: string, token: string) {
         : null,
     );
     try {
-      const settings = validateSettings(
-        await request<CurrencySettings>("/currency-settings", token),
-      );
+      const settings = await accountCurrency(token);
       if (!current()) return;
       setState({ owner, settings, available: true, message: "" });
     } catch {
@@ -73,14 +67,7 @@ export function useAccountCurrency(owner: string, token: string) {
     writing.current = write;
     const operation = ++sequence.current;
     try {
-      const saved = validateSettings(
-        await request<CurrencySettings>(
-          "/currency-settings",
-          token,
-          settings,
-          "PUT",
-        ),
-      );
+      const saved = await accountCurrency(token, settings);
       if (
         identity.current.owner !== owner ||
         identity.current.token !== token ||

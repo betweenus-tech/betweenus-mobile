@@ -13,7 +13,7 @@ import {
   validateLedger,
   type Ledger,
 } from "../src/offline/model";
-import { createLedgerStore } from "../src/offline/storage";
+import { createLedgerStore } from "./fixtures/legacy-ledger-store";
 import type { EventSubmission } from "../src/events/draft";
 const people = ["a", "b"].map((id) => ({
   id,

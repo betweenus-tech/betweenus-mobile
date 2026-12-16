@@ -4,7 +4,7 @@ import {
   choosePhoneContactWithAccess,
   type PhoneContactsAccess,
 } from "../src/people/phoneContacts";
-import { createLedgerStore } from "../src/offline/storage";
+import { createLedgerStore } from "./fixtures/legacy-ledger-store";
 import { personFields, personRequest } from "../src/people/model";
 import { choosePhoneContact as chooseOnWeb } from "../src/people/phoneContacts.web";
 

@@ -16,7 +16,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the practical workflow, the [issue te
 
 ## Run the account app
 
-Use Node 24 LTS and run `npm ci`. Configure the public values in [.env.example](.env.example) in your own local environment, then restart Expo with `npm run web`, `npm run ios` or `npm run android`. The companion API must run with real Supabase authentication and migrations through 006. Use HTTPS except for local loopback development. Keep database credentials, service role keys, client secrets and SMTP settings off the device.
+Use Node 24 LTS and run `npm ci`. Configure the public values in [.env.example](.env.example) in your own local environment, then restart Expo with `npm run web`, `npm run ios` or `npm run android`. The companion API must run with real Supabase authentication and migrations through 007. Use HTTPS except for local loopback development. Keep database credentials, service role keys, client secrets and SMTP settings off the device.
 
 New and returning users enter an email, tap **Send code**, enter the numeric code and tap **Approve**. A saved session restores directly. Without API and authentication configuration the build shows an unavailable message. There is no demo, mode choice or offline fallback.
 
@@ -41,9 +41,11 @@ Start with the [BetweenUs brandbook](docs/brand/README.md) for the logo, voice, 
 
 ## Data and upgrades
 
-The API owns the private ledger, currency and appearance settings. A save sends one command with the last server revision. If another device edited the ledger, reload Home and check the saved records before retrying. Web writes require a secure origin or localhost for UUIDs.
+The API is the only durable store for account data. Migration 007 moves private people, spaces, memberships, events, splits, debts, payment history and exchange rates into relational PostgreSQL tables. The API still returns a version 5 ledger through `GET /v1/ledger`. A save sends one command and the last server revision to `POST /v1/ledger/commands`. Both account views use `/v1/currency-settings` for rates and main currency and `/v1/preferences` for appearance.
 
-Existing device-only ledgers and mode preferences are ignored and untouched. **There is no import yet.** Keep the old app data and backups until you have verified an explicit migration. Uninstalling or clearing site storage can lose those old records. Legacy format tests remain for compatibility.
+The app keeps drafts and loaded records in memory for the current account. Authenticated API requests bypass HTTP caching. The app applies a change after receiving a valid server response. There is no offline write queue. If a response is lost or another device edited the ledger, close the form, select **Reload records** on Home and check the saved records before retrying. Web writes require a secure origin or localhost for UUIDs.
+
+Existing device-only ledgers and old appearance and mode preferences are ignored and untouched. **There is no import yet.** Keep the old app data and backups until you have verified an explicit migration. Uninstalling or clearing site storage can lose those old records. The old ledger storage adapter now lives only in test fixtures. The next native build removes the unused AsyncStorage dependency.
 
 ### People and contacts
 

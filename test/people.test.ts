@@ -11,7 +11,7 @@ import {
   validateLedger,
   type Ledger,
 } from "../src/offline/model";
-import { createLedgerStore } from "../src/offline/storage";
+import { createLedgerStore } from "./fixtures/legacy-ledger-store";
 import {
   personFields,
   personRequest,

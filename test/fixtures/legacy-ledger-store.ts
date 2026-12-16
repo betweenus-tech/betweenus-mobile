@@ -1,4 +1,10 @@
-import { emptyLedger, Ledger, validateLedger, migrateLedger } from "./model";
+// Test-only adapter for round-tripping historical device records.
+import {
+  emptyLedger,
+  Ledger,
+  validateLedger,
+  migrateLedger,
+} from "../../src/offline/model";
 export const LEDGER_KEY = "betweenus.offline-ledger.v1";
 export interface Storage {
   getItem(key: string): Promise<string | null>;

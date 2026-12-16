@@ -25,7 +25,7 @@ import {
   validDate,
   type Ledger,
 } from "../src/offline/model";
-import { createLedgerStore, LEDGER_KEY } from "../src/offline/storage";
+import { createLedgerStore, LEDGER_KEY } from "./fixtures/legacy-ledger-store";
 const football = () =>
   createEvent({
     title: "Friday football",

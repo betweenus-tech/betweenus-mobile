@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLedgerStore, LEDGER_KEY } from "../src/offline/storage";
+import { createLedgerStore, LEDGER_KEY } from "./fixtures/legacy-ledger-store";
 import {
   createEvent,
   migrateLedger,
