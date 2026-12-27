@@ -1,6 +1,6 @@
 # BetweenUs mobile session handoff
 
-Snapshot from 10 December 2026. Verify the checkout and current issue before picking up work.
+> Historical snapshot from 10 December 2026. The [current mobile guide](README.md) and [account setup](../README.md#run-the-account-app) supersede the former offline, mode selection and preview instructions. Verify the checkout and current issue before picking up work.
 
 ## Resume on your Mac
 
@@ -18,10 +18,10 @@ npm ci
 npx expo start
 ```
 
-Press **i** in Expo's terminal to open the iOS Simulator. For a physical iPhone, use an Expo Go version compatible with the project's SDK when supported, and open the dev server using the QR code. Start in **Use offline — free** to try the device-only ledger without API or auth configuration. For account mode, use the [README setup](../README.md#authentication-and-release-boundary) and the existing private local settings. On a phone, use a reachable authenticated HTTPS API. Restart Expo after changing its environment. Use the [contributor checks](../CONTRIBUTING.md#verification) for affected behavior and record the platform and limits of each result.
+Press **i** in Expo's terminal to open the iOS Simulator. For a physical iPhone, use an Expo Go version compatible with the project's SDK when supported, and open the dev server using the QR code. Use the [account setup](../README.md#run-the-account-app) and the existing private local settings. On a phone, use a reachable authenticated HTTPS API. Restart Expo after changing its environment. Use the [contributor checks](../CONTRIBUTING.md#verification) for affected behavior and record the platform and limits of each result.
 
 ## State at handoff
 
 - Verified mobile `main` baseline `b37a9f98d0df3f3ce654bdbc71980262f2482d78` includes the bottom safe-area fix ([issue 49](https://github.com/betweenus-tech/betweenus-mobile/issues/49), [PR 50](https://github.com/betweenus-tech/betweenus-mobile/pull/50)). Physical iPhone verification remains open. Check that the tab bar reaches below the home indicator and its controls remain tappable. Browser and synthetic safe-area evidence cover the web layout.
 - The Expo Router/React Native app has separate device-only and signed-in ledgers. The [ledger UX decision](https://github.com/betweenus-tech/betweenus-mobile/pull/41), [Home, People and debt redesign](https://github.com/betweenus-tech/betweenus-mobile/pull/45) and [Vaults, events and Settings redesign](https://github.com/betweenus-tech/betweenus-mobile/pull/48) are merged. Keep offline/account private-ledger feature parity and preserve separation of their data. Pilot [multi-currency support](https://github.com/betweenus-tech/betweenus-mobile/pull/36) enables all catalog currencies in both modes. Account currency features need the compatible [API update](https://github.com/betweenus-tech/betweenus-api/pull/21) and migration.
-- At the snapshot, remote `gh-pages` was `52edc655bc2cb1cf0da3a22e5141cc38bf31d8b7`, a manual Expo web export from mobile `main` at `6e3ea90` before the tab-bar fix. Pushing to `main` does not publish a fresh preview. See [Pages publication](../README.md#phone-preview-on-github-pages).
+- At the snapshot, remote `gh-pages` was `52edc655bc2cb1cf0da3a22e5141cc38bf31d8b7`, a manual Expo web export from mobile `main` at `6e3ea90` before the tab-bar fix. See [current web hosting guidance](oauth-consent.md#hosting-package).

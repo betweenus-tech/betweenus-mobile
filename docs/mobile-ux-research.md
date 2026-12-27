@@ -1,5 +1,7 @@
 # Mobile ledger redesign
 
+> Historical research. The two-mode flow predates account-only sign-in. Use the [current mobile guide](README.md) and [brandbook](brand/README.md) for new work.
+
 [Issue #37](https://github.com/betweenus-tech/betweenus-mobile/issues/37) · Source baseline `28cb751`
 
 ## Evidence

@@ -2,6 +2,8 @@
 
 Expo Router + React Native + TypeScript app for iOS, Android and a web preview. A restrained shared-debt record for friends and family. Pairs with the independent `betweenus-api` repository.
 
+Start with the [mobile documentation and issue map](docs/README.md). See [account deletion and privacy](docs/account-privacy.md), [OAuth consent and HTTPS hosting](docs/oauth-consent.md) and [reviewing expenses from chat](docs/chat-expenses.md) for current behavior, planned changes and acceptance checks.
+
 Start a new local Codex session with the [session handoff](docs/SESSION_HANDOFF.md) and the [local-first instructions](AGENTS.md#local-first-workflow-10-december-2026).
 
 ## Spec-driven development
@@ -49,7 +51,7 @@ Existing device-only ledgers and old appearance and mode preferences are ignored
 
 ### People and contacts
 
-Save a custom name with optional email and phone or choose a phone contact. Only the name and optional details you save are sent to your account. Device contact IDs, photos and the address book are excluded. Changing someone’s name never rewrites historical split snapshots.
+Save a custom name with optional email and phone or choose a phone contact. A saved person includes the name, entry source (custom or contact) and any email and phone you save. Device contact IDs, photos and the address book are excluded. Changing someone’s name never rewrites historical split snapshots.
 
 ### Expense and event date pickers
 
@@ -71,7 +73,7 @@ The catalog uses active monetary entries with numeric minor units from the [SIX 
 
 ## MCP consent
 
-Use the same Supabase project for mobile OTP and OAuth. Configure the web consent path `/oauth/consent` and register the client and its exact HTTPS callback following the setup guide in `betweenus-api/docs/mcp.md`. Approving a code signs you in. A separate consent page identifies the requesting app and asks to share account ID, email and balance totals. The app passes no mobile session to the client.
+Use the same Supabase project for mobile OTP and OAuth. The current web route `/oauth/consent` supports one registered client and its exact HTTPS callback. Approving a code signs you in. A separate consent page identifies the requesting app and asks to share account ID, email and balance totals. The app passes no mobile session to the client. See the [consent and hosting guide](docs/oauth-consent.md) and [API contract](https://github.com/betweenus-tech/betweenus-api/blob/main/docs/mcp.md).
 
 ## Verification
 
@@ -86,4 +88,4 @@ The auth test intercepts email, OAuth and API requests. The ledger test connects
 
 ### Release setup
 
-`eas.json` contains development, internal preview, and production profiles; `expo-dev-client` supports the development profile. Project owner is `RobMKR`; no EAS project ID or signing credentials are guessed. After authenticating the Expo CLI, run `eas init` to link the intended project, configure the three public client variables and authenticated API URL in each EAS environment, then use `eas build --profile preview --platform android` (or the required platform/profile). Native signing, EAS project linking and store submission still require account setup; no build has been submitted.
+Review [account deletion and privacy](docs/account-privacy.md) before a store submission. [eas.json](eas.json) contains development, internal preview and production profiles. Confirm the intended owner, project link, signing credentials and authorization before building. For an authorized setup, authenticate the Expo CLI, use `eas init` if the intended project still needs linking and configure the API URL, Supabase URL and Supabase publishable key in each EAS environment. An authorized internal Android preview uses `eas build --profile preview --platform android`. The web consent site also needs its [public registration](docs/oauth-consent.md#hosting-package). Native builds, hosting and store submission are separate owner actions.
