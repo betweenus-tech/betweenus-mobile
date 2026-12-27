@@ -1,5 +1,5 @@
 import { apiConfigured, validApiUrl } from "./api";
-import { createClient, processLock } from "@supabase/supabase-js";
+import { createClient } from "@supabase/supabase-js";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { createSecureStorage } from "./session-storage";
@@ -32,7 +32,6 @@ export const supabase = authConfigured
       auth: {
         storage: sessionStorage,
         storageKey: SESSION_KEY,
-        ...(Platform.OS === "web" ? {} : { lock: processLock }),
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: false,
